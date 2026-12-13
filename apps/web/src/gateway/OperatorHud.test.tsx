@@ -98,3 +98,17 @@ it('aligns the same landing on passenger and service rails despite different raw
   expect(position(1)).toBeTruthy();
   expect(position(1)).toEqual(position(5));
 });
+
+it('keeps the decorative HUD frame out of the controls while switching T3 lifts',async()=>{
+  const car=await show();
+  const main=screen.getByRole('main');
+  const frame=main.querySelector('.gw-frame');
+  expect(frame).toHaveAttribute('aria-hidden','true');
+  expect(frame).toHaveAttribute('focusable','false');
+  expect(frame?.querySelector('text,script,image,foreignObject,[tabindex]')).toBeNull();
+  fireEvent.click(screen.getByTestId('gw-lift-5'));
+  expect(main.querySelector('.gw-frame')).toBe(frame);
+  expect(screen.getByRole('region',{name:'รายละเอียด T3-FL-01'})).toBeVisible();
+  fireEvent.click(car);
+  expect(car).toHaveAttribute('aria-pressed','true');
+});

@@ -184,6 +184,29 @@ function Details({id,row,view}:{id:Channel;row?:Observation;view:Presentation}) 
   </section>;
 }
 
+// Keep the instrument frame independent of the polling cycle. The four edges
+// meet at the centre marks, even in Edge kiosk mode without the Fullscreen API.
+const frame=(
+  <svg className="gw-frame" aria-hidden="true" focusable="false" viewBox="0 0 1280 720"
+    preserveAspectRatio="none" fill="none" strokeLinecap="square" strokeLinejoin="round">
+    <g id="gw-frame-corner">
+      <path className="gw-frame-spine" d="M7 360V273l3.5-5V176L7 171V24L24 7H272l7 4h205l7-4h149"/>
+      <path className="gw-frame-etch" d="M11 94V26L26 11h96l4 3h34 M14 44V28l14-14h9
+        M164 7h17m75 0h10 M304 7h16m7 0h8m6 0h3 M526 10h4l7 7h40
+        M7 295h6m-6 8h3m-3 8h3m-3 8h3m-3 8h6m-6 8h3m-3 8h3"/>
+      <path className="gw-frame-trace" d="M42 11h80l4 3h26M534 7l7 7h59m15-4h13M10.5 179v38M7 280v6"/>
+      <path className="gw-frame-lamp" d="M7 70V24L24 7h132 M190 7h55M7 100v55"/>
+      <path className="gw-frame-highlight" d="M7 44V24L24 7h48M55 11h43M7 110v32"/>
+      <path className="gw-frame-marks" d="M9 31V25L25 9h6L26 10 10 26Z M613 6h5l-3 2h-5Z"/>
+    </g>
+    <use href="#gw-frame-corner" transform="translate(1280 0) scale(-1 1)"/>
+    <use href="#gw-frame-corner" transform="translate(0 720) scale(1 -1)"/>
+    <use href="#gw-frame-corner" transform="translate(1280 720) scale(-1 -1)"/>
+    <path className="gw-frame-marks" d="M640 7l3 3-3 3-3-3ZM640 707l3 3-3 3-3-3Z
+      M10 357l3 3-3 3-3-3ZM1270 357l3 3-3 3-3-3Z"/>
+  </svg>
+);
+
 export function GatewayHud() {
   const {feed,tick}=useGateway();
   const [selected,setSelected]=useState<Channel>(1);
@@ -199,6 +222,7 @@ export function GatewayHud() {
   });
   const unavailable=items.filter(item=>item.view.blocked).length;
   return <main className="gw">
+    {frame}
     <header className="gw-header">
       <div className="brand">
         <span className="brand-symbol" aria-hidden="true"><i/><i/><i/></span>
@@ -228,7 +252,7 @@ export function GatewayHud() {
     {snapshot?.unverifiedChannel && <div role="status" className="gw-warning">พบข้อมูล {liftNames[disabledChannel]} ที่ปิดใช้งาน จึงไม่นำมารวม</div>}
     <div className="gw-workspace">
       <div className="gw-fleet">
-        <h2 className="gw-section"><span>01</span> สถานะลิฟต์ <small>ผังตำแหน่งตามรายงานล่าสุด</small></h2>
+        <h2 className="gw-section"><span>01</span> สถานะลิฟต์ <i aria-hidden="true"/><small>ผังตำแหน่งตามรายงานล่าสุด</small></h2>
         <div className="gw-grid" aria-label="เลือกลิฟต์เพื่อดูรายละเอียด">
           {items.map(({id,reading,view})=>
             <Shaft key={id} id={id} row={reading} view={view}
