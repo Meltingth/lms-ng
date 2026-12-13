@@ -7,7 +7,7 @@ export type Observation = {
   running:boolean|null|undefined; hearing:boolean|null|undefined; live:boolean|null|undefined; heardAge:number|null;
   since:string|null; asOf:string|null; approximate:boolean|null|undefined; issues:number; stops:Stop[];
   history:'missing'|'invalid'|'reported';
-  viewerText:string|null; passing:boolean;
+  viewerText:string|null; passing:boolean; alarm:boolean; outOfService:boolean;
 };
 export type Snapshot = {
   stamp:string; sourceTime:number; received:number; rows:Map<Channel,Observation>;
@@ -33,18 +33,31 @@ const seconds = (v:unknown) => typeof v==='number' && Number.isFinite(v) && v>=0
 function flag(value:unknown) {
   return value===undefined ? undefined : typeof value==='boolean' ? value : null;
 }
-const anchors = new Map([[1,'B1'],[2,'1'],[47,'44']]);
+
+// W-05 only. Validate the supplied Viewer label against the service profile
+// in lift_decode.py (LIFT-02 review, 2026-12-13). Never fill a missing label.
+const serviceIntervals = new Map([[4,'2-3'],[11,'8-9']]);
+function matchesServiceLabel(code:number, floor:string) {
+  const transit=serviceIntervals.get(code);
+  if(transit) return floor.replace('–','-')===transit;
+  if(code===1) return floor==='B1';
+  if(code<=3) return floor===String(code-1);
+  return floor===String(code-(code<=10?2:3));
+}
 
 // Only show the Gateway's label. Never derive a landing from the draw position.
 function position(channel:Channel, item:Record<string,unknown>) {
   const raw=item.code;
   const code=typeof raw==='number' && Number.isInteger(raw) && raw>0 && raw<=(channel===5 ? 47 : 46) ? raw : null;
-  const allowed=code!==null && (channel!==5 || anchors.get(code)===item.floor);
   const floor=typeof item.floor==='string' ? item.floor : '';
   const interval=/^[1-9][-–][1-9]$/.test(floor);
   const viewerText=code!==null && (interval || /^(B1|[1-9]|[1-3]\d|4[0-4])$/.test(floor)) ? floor : null;
-  const passing=channel!==5 && code!==null && (interval || (item.floor===null && item.running===true && Array.isArray(item.problems) && !item.problems.length));
-  return {code,label:allowed?viewerText:null,viewerText,passing};
+  if(channel===5) {
+    const label=code!==null && matchesServiceLabel(code,floor) ? viewerText : null;
+    return {code,label,viewerText:interval?label:viewerText,passing:interval && label!==null};
+  }
+  const passing=code!==null && (interval || (item.floor===null && item.running===true && Array.isArray(item.problems) && !item.problems.length));
+  return {code,label:viewerText,viewerText,passing};
 }
 
 export function parseSnapshot(data:unknown, received:number):Snapshot {
@@ -67,12 +80,16 @@ export function parseSnapshot(data:unknown, received:number):Snapshot {
         if(!record(stop)) continue;
         const at=time(stop.at);
         const {code,label}=position(channel,stop);
+        if(channel===5 && code!==null && serviceIntervals.has(code)) continue;
         if(at && code!==null) stops.push({at,label:label??'รหัส '+code,by:stop.by===true});
       }
       stops.sort((a,b)=>b.at.localeCompare(a.at));
     }
     rows.set(channel,{
       channel,...position(channel,item),
+      alarm:item.alarm_active===true || (typeof item.activeAlarmCount==='number' &&
+        Number.isSafeInteger(item.activeAlarmCount) && item.activeAlarmCount>0),
+      outOfService:item.out_of_service===true || item.serviceStatus==='OUT_OF_SERVICE',
       direction:item.direction==='up'||item.direction==='down' ? item.direction : null,
       running:flag(item.running),
       hearing:flag(item.hearing),live:flag(item.live),heardAge:seconds(item.last_heard_age_s),
@@ -120,7 +137,7 @@ export function observeClock(feed:Feed,now:number,wallNow:number):Feed {
 
 export function describe(row:Observation|undefined,link:Link,elapsed:number) {
   const heard=row?.heardAge!=null ? Math.floor(row.heardAge+Math.max(0,elapsed)/1000) : null;
-  const reason=!row?'ไม่มีข้อมูล':link!=='connected'?'ค่าล่าสุด':
+  const reason=!row?'ไม่มีข้อมูล':row.outOfService?'งดให้บริการ':row.alarm?'มีสัญญาณแจ้งเตือน':link!=='connected'?'ค่าล่าสุด':
     row.hearing==null?'ไม่ทราบสัญญาณ':!row.hearing?'ขาดสัญญาณ':
     heard===null?'ไม่ทราบอายุ':heard>=90?'ขาดสัญญาณ':row.live!==true?'รอยืนยันตำแหน่ง':
     row.issues>0?'ตรวจสอบข้อมูล':row.running==null?'ไม่ทราบสถานะ':row.code===null?'ไม่ทราบตำแหน่ง':null;

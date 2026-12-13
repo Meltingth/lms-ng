@@ -46,6 +46,7 @@ function loadBuild(injected) {
 // A Viewer response also contains local diagnostics. Copy only the R02 fields.
 // Keep absent/null distinct; the HUD decides channel identity, time and floor policy.
 const liftFields = {
+  out_of_service: 'boolean', alarm_active: 'boolean', serviceStatus: 'string', activeAlarmCount: 'number',
   lift: 'number', code: 'number', floor: 'string', running: 'boolean', direction: 'string',
   hearing: 'boolean', live: 'boolean', last_heard_age_s: 'number', as_of: 'string',
   since: 'string', since_at_least: 'boolean',

@@ -9,7 +9,7 @@ function fullscreenAvailable() {
     && document.fullscreenEnabled !== false;
 }
 
-export function FullscreenButton({ className = '' }: { className?: string }) {
+export function FullscreenButton({ className = '', thai = false }: { className?: string; thai?: boolean }) {
   const [available, setAvailable] = useState(fullscreenAvailable);
   const [fullscreen, setFullscreen] = useState(() => typeof document !== 'undefined' && Boolean(document.fullscreenElement));
   const [pending, setPending] = useState(false);
@@ -61,7 +61,7 @@ export function FullscreenButton({ className = '' }: { className?: string }) {
           ? 'M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6'
           : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'} />
       </svg>
-      {fullscreen ? 'Exit Full Screen' : 'Full Screen'}
+      {thai ? (fullscreen ? 'ออกจากเต็มจอ' : 'เต็มจอ') : (fullscreen ? 'Exit Full Screen' : 'Full Screen')}
     </button>
     {status && <p id={statusId} className="fullscreen-status" role="status">{status}</p>}
   </div>;

@@ -19,8 +19,8 @@ describe('Gateway snapshots',()=>{
     expect(snapshot.sourceTime).toBe(wall);
     expect(snapshot.rows.get(4)).toBeUndefined();
     expect(snapshot.rows.get(2)?.label).toBe('4');
-    expect(snapshot.rows.get(5)).toMatchObject({code:22,label:null,viewerText:'19'});
-    expect(snapshot.rows.get(5)?.stops[0].label).toBe('รหัส 22');
+    expect(snapshot.rows.get(5)).toMatchObject({code:22,label:'19',viewerText:'19'});
+    expect(snapshot.rows.get(5)?.stops[0].label).toBe('19');
     expect(display(undefined,'connected',0).action).toBe('ไม่มีข้อมูล');
   });
 
@@ -208,9 +208,6 @@ describe('Unverified Viewer observations',()=>{
       const mismatch=parseSnapshot({now:time,lifts:[bad]},0).rows.get(5)!;
       expect(mismatch.label).toBeNull();
       expect(mismatch.stops[0].label).toBe('รหัส '+code);
-    }
-    for(let code=3;code<=46;code++) {
-      expect(parseSnapshot({now:time,lifts:[{...row,lift:5,code,floor:'19'}]},0).rows.get(5)?.label).toBeNull();
     }
   });
   it('filters passenger code 47, invalid times and unrecognised stop values',()=>{

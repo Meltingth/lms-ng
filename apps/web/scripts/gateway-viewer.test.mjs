@@ -93,6 +93,17 @@ test('drops disabled W-04 details before they reach the display', async () => {
   });
 });
 
+test('admits explicit service and alarm fields without forwarding event bodies or inferring a fault', async () => {
+  const flags = { lift: 5, out_of_service: true, alarm_active: false, serviceStatus: 'OUT_OF_SERVICE', activeAlarmCount: 2 };
+  await withServers((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ now:'2001-01-01 12:00:00', lifts:[{ ...flags, alarm_details:'private' }] }));
+  }, async port => {
+    const result = await call(port, '/api/now');
+    assert.deepEqual(JSON.parse(result.body).lifts, [flags]);
+  });
+});
+
 test('reads an already connected private stream without requiring a local HTTP listener', async () => {
   assert.equal(typeof viewerModule.readViewerStream, 'function');
   let sent = '';
