@@ -94,12 +94,12 @@ describe('Gateway HUD polling',()=>{
     await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
     expect(screen.getByRole('alert')).toHaveTextContent('การเชื่อมต่อขาด');
     expect(screen.getAllByTestId(/^gw-lift-/)).toHaveLength(5);
-    const fourth=screen.getByRole('button',{name:/LIFT 04.*ปิดใช้งาน/});
+    const fourth=screen.getByRole('button',{name:/T3-PL-04.*ปิดใช้งาน/});
     expect(fourth).not.toHaveTextContent(/ขาดสัญญาณ|ไม่มีข้อมูล|รหัสดิบ|ได้ยินล่าสุด/);
     expect(screen.getByText('0 / 4')).toBeInTheDocument();
     fireEvent.click(fourth);
     expect(fourth).toHaveAttribute('aria-pressed','true');
-    const detail=screen.getByRole('region',{name:'รายละเอียด LIFT 04'});
+    const detail=screen.getByRole('region',{name:'รายละเอียด T3-PL-04'});
     expect(detail).toHaveTextContent('ปิดใช้งาน');
     expect(detail).not.toHaveTextContent(/ไม่มีรายการ|ไม่มีเวลา|ไม่ได้รับประวัติ|ไม่มีข้อมูล/);
     view.unmount();
@@ -114,15 +114,15 @@ describe('Gateway HUD polling',()=>{
     await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
     expect(screen.getByText('4 / 4')).toBeInTheDocument();
     expect(screen.getByText(/พบ.*04.*ปิดใช้งาน/)).toBeInTheDocument();
-    const fourth=screen.getByRole('button',{name:/LIFT 04.*ปิดใช้งาน/});
+    const fourth=screen.getByRole('button',{name:/T3-PL-04.*ปิดใช้งาน/});
     fireEvent.click(fourth);
-    const detail=screen.getByRole('region',{name:'รายละเอียด LIFT 04'});
+    const detail=screen.getByRole('region',{name:'รายละเอียด T3-PL-04'});
     for(const part of [fourth,detail]){
       expect(part).toHaveTextContent('ปิดใช้งาน');
       expect(part).not.toHaveTextContent(/34|36|07:00:00|รายงานล่าสุด/);
     }
     fireEvent.click(screen.getByTestId('gw-lift-1'));
-    expect(screen.getByRole('region',{name:'รายละเอียด LIFT 01'})).toHaveTextContent(/อายุ.*ST.*ยืนยันไม่ได้/);
+    expect(screen.getByRole('region',{name:'รายละเอียด T3-PL-01'})).toHaveTextContent(/อายุ.*ST.*ยืนยันไม่ได้/);
     view.unmount();
   });
   it('waits for a new snapshot after loss and never fills missing cars with simulated values',async()=>{

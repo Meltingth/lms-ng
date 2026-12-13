@@ -38,11 +38,63 @@ it('keeps faults distinct from alarms and suppressed channels',async()=>{
   const disabled=screen.getByTestId('gw-lift-4');
   expect(disabled).toHaveAttribute('data-tone','red');
   fireEvent.click(disabled);
-  expect(within(screen.getByRole('region',{name:'รายละเอียด LIFT 04'})).getByText(/W-04/)).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'รายละเอียด T3-PL-04'})).getByText(/T3-PL-04/)).toBeVisible();
 });
 it('does not assign a reported movement to an unavailable car',async()=>{
   const button=await show({out_of_service:true,alarm_active:true});
   expect(button).toHaveTextContent('งดให้บริการ');
   expect(button).toHaveTextContent('แจ้งเตือน');
   expect(button).not.toHaveTextContent('รายงานล่าสุด · ขึ้น');
+});
+
+it('shows building identifiers and icon badges on every selectable channel',async()=>{
+  await show();
+  for(const id of [1,2,3,4,5]){
+    const name=id===5?'T3-FL-01':'T3-PL-0'+id;
+    const kind=id===5?'ลิฟต์บริการ':'ลิฟต์โดยสาร';
+    const card=screen.getByTestId('gw-lift-'+id);
+    expect(card).toHaveAccessibleName(new RegExp(name+'.*'+kind));
+    expect(card.querySelector('.gw-kind')).toHaveTextContent(kind);
+    expect(card.querySelector('.gw-kind svg')).toHaveAttribute('aria-hidden','true');
+    fireEvent.click(card);
+    expect(screen.getByRole('region',{name:'รายละเอียด '+name})).toHaveTextContent(name);
+  }
+});
+it.each([
+  [{},true],[{live:false},false],[{hearing:false},false],[{last_heard_age_s:75},false],
+  [{alarm_active:true},false],[{out_of_service:true},false],[{problems:['signal']},false],
+  [{running:null},false],[{last_heard_age_s:90},false],[{floor:null},false],
+] as const)('only highlights valid reception for %o',async(patch,ok)=>{
+  const card=await show(patch);
+  expect(card.querySelector('.gw-service')).toHaveAttribute('data-ok',String(ok));
+  expect(screen.getByTestId('gw-lift-4').querySelector('.gw-service')).toHaveAttribute('data-ok','false');
+  expect(screen.getByTestId('gw-lift-5').querySelector('.gw-service')).toHaveAttribute('data-ok','false');
+});
+it('withdraws the green indicator when the Viewer repeats a snapshot',async()=>{
+  const card=await show();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(11000)});
+  expect(card.querySelector('.gw-service')).toHaveAttribute('data-ok','false');
+  expect(card).not.toHaveTextContent('รับข้อมูลอยู่');
+});
+it('withholds direction when the service label conflicts with code',async()=>{
+  await show({lift:5,code:22,floor:'20'});
+  const service=screen.getByTestId('gw-lift-5');
+  expect(service).toHaveAttribute('data-tone','unknown');
+  expect(service).not.toHaveTextContent('ขึ้น');
+  expect(service.querySelector('.gw-service')).toHaveAttribute('data-ok','false');
+});
+
+it('aligns the same landing on passenger and service rails despite different raw codes',async()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(wall));
+  const data={now:'2026-12-13 08:08:08',lifts:[
+    {...example,lift:1,code:21,floor:'19'},
+    {...example,lift:5,code:22,floor:'19'},
+  ]};
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>data}));
+  render(<GatewayHud/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+  const position=(id:number)=>screen.getByTestId('gw-lift-'+id).querySelector<HTMLElement>('.gw-car')!.style.bottom;
+  expect(position(1)).toBeTruthy();
+  expect(position(1)).toEqual(position(5));
 });
