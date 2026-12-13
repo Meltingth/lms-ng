@@ -6,6 +6,8 @@ import { createViewer } from './gateway-viewer.mjs';
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test');
 const HOST = '127.0.0.1';
 const sample = JSON.stringify({ lifts: [{ lift: 9, code: 2 }], now: '2001-01-01 12:00:00' });
+const html = '<title>Fixture</title><script type="module" src="/assets/index-test1234.js"></script>' +
+  '<link rel="stylesheet" href="/assets/index-abc123_-.css">';
 
 function call(port, path, headers = {}, method = 'GET') {
   return new Promise((resolve, reject) => {
@@ -25,7 +27,11 @@ async function withServers(handle, run, timeoutMs = 2000) {
   try {
     upstream.listen(0, HOST);
     await once(upstream, 'listening');
-    const files = new Map([['/index.html', '<title>Fixture</title>'], ['/assets/app-X1234.js', 'export {}']]);
+    const files = new Map([
+      ['/index.html', html], ['/assets/index-test1234.js', 'export {}'], ['/assets/index-abc123_-.css', 'body{}'],
+      ['/assets/index-test1234.js.map', 'source'], ['/assets/debug.js', 'debug'],
+      ['/assets/index-unused12.js', 'stale build'], ['/src/main.tsx', 'source'],
+    ]);
     viewer = createViewer({ files, gatewayPort: upstream.address().port, timeoutMs });
     viewer.listen(0, HOST);
     await once(viewer, 'listening');
@@ -47,10 +53,12 @@ test('serves the built HUD and accepts only the exact same-origin snapshot reque
     res.end(sample);
   }, async port => {
     const home = await call(port, '/');
-    assert.equal(home.body, '<title>Fixture</title>');
+    assert.equal(home.body, html);
     assert.match(home.headers['content-security-policy'], /connect-src 'self'/);
-    assert.equal((await call(port, '/assets/app-X1234.js')).body, 'export {}');
-    for (const path of ['/api/now?', '/api/now?x=y', '/api/now/', '/assets/../index.html', '/.env', '//api/now']) {
+    assert.equal((await call(port, '/assets/index-test1234.js')).body, 'export {}');
+    assert.equal((await call(port, '/assets/index-abc123_-.css')).body, 'body{}');
+    for (const path of ['/api/now?', '/api/now?x=y', '/api/now/', '/assets/../index.html', '/.env', '//api/now',
+                        '/assets/debug.js', '/assets/index-unused12.js', '/assets/index-test1234.js.map', '/src/main.tsx']) {
       assert.equal((await call(port, path)).status, 404);
     }
     for (const headers of [{ Host: 'localhost:' + port }, { Origin: 'null' }, { Origin: 'http://127.0.0.1:1' },
@@ -63,7 +71,7 @@ test('serves the built HUD and accepts only the exact same-origin snapshot reque
       Origin: 'http://' + HOST + ':' + port, 'Sec-Fetch-Site': 'same-origin', Cookie: 'fixture', 'X-Private': 'discard',
     });
     assert.equal(ok.status, 200);
-    assert.equal(ok.body, sample);
+    assert.deepEqual(JSON.parse(ok.body), JSON.parse(sample)); // channel/domain checks belong to the HUD
     assert.equal(ok.headers['cache-control'], 'no-store');
     assert.equal(ok.headers['access-control-allow-origin'], undefined);
     assert.equal(ok.headers['x-private'], undefined);
@@ -71,12 +79,46 @@ test('serves the built HUD and accepts only the exact same-origin snapshot reque
   });
 });
 
-test('rejects redirects, upstream errors, broken JSON, unexpected shape and oversized bodies', async () => {
+test('will not serve embedded source maps even inside the current hashed bundle', () => {
+  const files = new Map([['/index.html', html], ['/assets/index-abc123_-.css', 'body{}'],
+    ['/assets/index-test1234.js', '//# sourceMappingURL=data:application/json;base64,e30=']]);
+  assert.throws(() => createViewer({ files }), /Invalid gateway build/);
+});
+
+test('limits JSON to viewer fields, hides diagnostics and keeps missing, null, false and empty distinct', async () => {
+  const now = '2001-01-01 12:00:00';
+  const stop = { at: now, floor: null, code: 5, by: false };
+  const row = { lift: 1, code: 5, floor: null, running: false, direction: null, hearing: true, live: false,
+    last_heard_age_s: 0, as_of: now, since: now, since_at_least: false };
+  const other = { lift: 2, running: null, live: false, problems: [], stops: [] };
+  const absent = { lift: 3, live: false };
+  const body = { now, internal: 'private', lifts: [
+    { ...row, diagnostics: { one: 'private' }, problems: ['private', 'private'],
+      stops: [{ ...stop, extra: 'private' }] }, other, absent,
+  ] };
+  await withServers((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  }, async port => {
+    const result = await call(port, '/api/now');
+    assert.equal(result.status, 200);
+    assert.deepEqual(JSON.parse(result.body), { now, lifts: [
+      { ...row, problems: ['issue', 'issue'], stops: [stop] }, other, absent,
+    ] });
+  });
+});
+
+test('distinguishes transport failures from invalid JSON, schema, encoding and oversized bodies', async () => {
   let count = 0;
   const cases = [
     [302, 'application/json', sample], [503, 'application/json', sample], [200, 'text/plain', sample],
     [200, 'application/json', '{oops'], [200, 'application/json', '{"lifts":{}}'],
     [200, 'application/json', sample + ' '.repeat(256 * 1024)],
+    [200, 'application/json', Buffer.from([0xff, 0xfe])],
+    ...[null, { lift: 1, floor: { extra: 'private' } }, { lift: 2, running: [] },
+        { lift: 3, problems: [{ error: 'private' }] }, { lift: 3, stops: {} },
+        { lift: 5, stops: [{ floor: ['private'] }] }].map(entry =>
+      [200, 'application/json', JSON.stringify({ now: '2001-01-01 12:00:00', lifts: [entry] })]),
   ];
   await withServers((req, res) => {
     const [status, type, data] = cases[count++] ?? [500, 'text/plain', ''];
@@ -84,10 +126,10 @@ test('rejects redirects, upstream errors, broken JSON, unexpected shape and over
     res.write(data);
     res.end();
   }, async port => {
-    for (const _ of cases) {
+    for (const [status] of cases) {
       const result = await call(port, '/api/now');
       assert.equal(result.status, 502);
-      assert.deepEqual(JSON.parse(result.body), { error: 'gateway_unavailable' });
+      assert.deepEqual(JSON.parse(result.body), { error: status === 200 ? 'invalid_snapshot' : 'gateway_unavailable' });
     }
     assert.equal(count, cases.length);
   });
@@ -103,6 +145,7 @@ test('bounds upstream reads, coalesces overlapping polls and recovers without re
   }, async port => {
     const polls = await Promise.all([call(port, '/api/now'), call(port, '/api/now')]);
     assert.deepEqual(polls.map(p => p.status), [504, 504]);
+    assert.deepEqual(JSON.parse(polls[0].body), { error: 'gateway_timeout' });
     assert.equal(calls, 1);
     assert.equal((await call(port, '/api/now')).status, 200);
     assert.equal(calls, 2);

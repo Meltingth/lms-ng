@@ -1,7 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {GatewayHud} from './GatewayHud';
-import {describe as display, linkOf, parseSnapshot, receive} from './observations';
+import {describe as display, linkOf, observeClock, parseSnapshot, receive} from './observations';
 
 // Synthetic snapshots only. Tests never contact a viewer or an SSH endpoint.
 const time='2001-02-03 07:00:00';
@@ -39,7 +39,7 @@ describe('Gateway snapshots',()=>{
     for(const floor of ['2-3','2–3']) {
       const entry=parseSnapshot({now:time,lifts:[{...row,code:4,floor}]},100).rows.get(2);
       expect(entry).toMatchObject({passing:true,label:floor});
-      expect(display(entry,'connected',0).action).toBe('กำลังขึ้น');
+      expect(display(entry,'connected',0).action).toBe('รายงานล่าสุด · ขึ้น');
     }
   });
 
@@ -70,7 +70,7 @@ describe('Gateway snapshots',()=>{
 
   it('suppresses motion on loss, invalid state, missing restatement and old board signals',()=>{
     const car=initial.rows.get(2)!;
-    expect(display(car,'connected',0).action).toBe('กำลังขึ้น');
+    expect(display(car,'connected',0).action).toBe('รายงานล่าสุด · ขึ้น');
     for(const link of ['lost','stale','clock','waiting'] as const) expect(display(car,link,0).moving).toBe(false);
     for(const patch of [{issues:1},{hearing:false},{live:false},{heardAge:null},{code:null},{running:null}]) {
       expect(display({...car,...patch},'connected',0).moving).toBe(false);
@@ -78,7 +78,9 @@ describe('Gateway snapshots',()=>{
     expect(display({...car,live:false},'connected',0).action).toBe('รอยืนยันตำแหน่ง');
     expect(display(car,'connected',73999).aging).toBe(false);
     expect(display(car,'connected',74000).aging).toBe(true);
-    expect(display(car,'connected',88999).moving).toBe(true);
+    expect(display(car,'connected',88999).reported).toBe('ขึ้น');
+    expect(display(car,'connected',88999).moving).toBe(false);
+    expect(display(car,'connected',89000).reported).toBeNull();
     expect(display(car,'connected',89000).moving).toBe(false);
   });
 });
@@ -98,7 +100,7 @@ describe('Gateway HUD polling',()=>{
     const {unmount}=render(<GatewayHud/>);
     await advance(0);
     const car=screen.getByTestId('gw-lift-2');
-    expect(car).toHaveTextContent('กำลังขึ้น');
+    expect(car).toHaveTextContent('รายงานล่าสุด · ขึ้น');
     expect(screen.getByTestId('gw-lift-4')).toHaveTextContent('ไม่มีข้อมูล');
     fireEvent.click(car);
     expect(car).toHaveAttribute('aria-pressed','true');
@@ -107,10 +109,10 @@ describe('Gateway HUD polling',()=>{
       expect(screen.getByRole('alert')).toHaveTextContent('การเชื่อมต่อขาด');
       expect(car).toHaveAttribute('data-motion','unknown');
       expect(car).toHaveTextContent('ชั้นล่าสุด');
-      expect(car).not.toHaveTextContent('กำลังขึ้น');
+      expect(car).not.toHaveTextContent('รายงานล่าสุด · ขึ้น');
     }
     await advance(2000);
-    expect(car).toHaveTextContent('กำลังลง');
+    expect(car).toHaveTextContent('รายงานล่าสุด · ลง');
     expect(screen.queryByRole('alert')).toBeNull();
     unmount();
     await advance(4000);
@@ -119,5 +121,93 @@ describe('Gateway HUD polling',()=>{
       expect(path).toBe('/api/now');
       expect(options).toMatchObject({credentials:'omit',cache:'no-store',redirect:'error'});
     }
+  });
+});
+
+describe('Unverified Viewer observations',()=>{
+  const parse=(patch:Record<string,unknown>)=>parseSnapshot({now:time,lifts:[{...row,...patch}]},0).rows.get(2)!;
+
+  it('never certifies ST from a current snapshot, beacon or as_of, including the 171s fixture',()=>{
+    for(const patch of [{since:'2001-02-03 06:57:09'}, {as_of:'2001-02-03 06:57:09'}, {running:false}]) {
+      const state=display(parse(patch),'connected',0);
+      expect(state.moving).toBe(false);
+      expect(state.sourceFreshness).toBe('UNKNOWN');
+      expect(state.reason).toBeTruthy();
+    }
+  });
+  it('keeps missing, null, false and empty arrays separate',()=>{
+    const missing=parse({running:undefined,hearing:undefined,since_at_least:undefined});
+    const invalid=parse({running:null,hearing:null,stops:null});
+    const quiet=parse({running:false,hearing:false,since_at_least:false,stops:[]});
+    expect(missing.running).toBeUndefined();
+    expect(invalid.running).toBeNull();
+    expect(quiet.running).toBe(false);
+    expect(missing.hearing).toBeUndefined();
+    expect(invalid.hearing).toBeNull();
+    expect(quiet.hearing).toBe(false);
+    expect(missing.approximate).toBeUndefined();
+    expect(quiet.approximate).toBe(false);
+    expect(missing.history).toBe('missing');
+    expect(invalid.history).toBe('invalid');
+    expect(quiet.history).toBe('reported');
+    expect(parse({problems:undefined}).issues).not.toBe(0);
+    expect(parse({problems:[]}).issues).toBe(0);
+  });
+  it('quarantines unexpected channel 4 even if its values look healthy',()=>{
+    const snapshot=parseSnapshot({now:time,lifts:[{...row,lift:4},row]},0);
+    expect(snapshot.rows.has(4)).toBe(false);
+    expect(snapshot.unverifiedChannel).toBe(true);
+    expect(snapshot.rows.size).toBe(1);
+    expect(()=>parseSnapshot({now:time,lifts:[{...row,lift:4},{...row,lift:4}]},0)).toThrow();
+  });
+  it('checks exact anchor pairs for the service car in current status and history',()=>{
+    for(const [code,floor] of [[1,'B1'],[2,'1'],[47,'44']] as const) {
+      const valid={...row,lift:5,code,floor,stops:[{at:time,code,floor,by:true}]};
+      const entry=parseSnapshot({now:time,lifts:[valid]},0).rows.get(5)!;
+      expect(entry.label).toBe(floor);
+      expect(entry.stops[0]).toEqual({at:time,label:floor,by:true});
+      const bad={...valid,floor:'2',stops:[{at:time,code,floor:'2',by:false}]};
+      const mismatch=parseSnapshot({now:time,lifts:[bad]},0).rows.get(5)!;
+      expect(mismatch.label).toBeNull();
+      expect(mismatch.stops[0].label).toBe('รหัส '+code);
+    }
+    for(let code=3;code<=46;code++) {
+      expect(parseSnapshot({now:time,lifts:[{...row,lift:5,code,floor:'19'}]},0).rows.get(5)?.label).toBeNull();
+    }
+  });
+  it('filters passenger code 47, invalid times and unrecognised stop values',()=>{
+    const result=parse({code:47,stops:[{code:47,at:time},{code:2,at:'bad'},{code:2,at:time,floor:'1',by:false}]});
+    expect(result.code).toBeNull();
+    expect(result.stops).toEqual([{at:time,label:'1',by:false}]);
+  });
+  it('does not renew expired snapshots after a wall clock correction or duplicate content change',()=>{
+    const expired=observeClock(feed,1000,wall+11000);
+    expect(linkOf(expired,1100,wall+2000)).toBe('stale');
+    const late=receive({snapshot:null,failed:false},initial,wall+9900);
+    expect(linkOf(late,201,wall+100)).toBe('stale');
+    const altered=parseSnapshot({now:time,lifts:[{...row,code:9}]},200);
+    expect(receive(late,altered,wall+100).snapshot?.rows.get(2)?.code).toBe(6);
+    expect(linkOf(receive(feed,initial,wall-5000),100,wall-5000)).toBe('connected');
+    expect(linkOf(receive(feed,initial,wall-5001),100,wall-5001)).toBe('clock');
+  });
+});
+
+describe('Gateway error diagnosis',()=>{
+  afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
+  it.each([
+    [200,{now:time,lifts:[{lift:9}]},'ข้อมูลประจำลิฟต์ไม่ถูกต้อง'],
+    [200,{now:time,lifts:{}},'รูปแบบข้อมูลไม่ถูกต้อง'],
+    [200,{now:'bad date',lifts:[]},'ตรวจสอบเวลาเครื่อง'],
+    [502,{error:'invalid_snapshot'},'รูปแบบข้อมูลไม่ถูกต้อง'],
+    [502,{error:'gateway_unavailable'},'การเชื่อมต่อขาด'],
+    [504,{error:'gateway_timeout'},'Gateway ตอบสนองช้า'],
+  ] as const)('classifies %i and %j without creating observations',async(status,body,label)=>{
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:status===200,status,json:async()=>body}));
+    const view=render(<GatewayHud/>);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+    expect(screen.getByRole('alert')).toHaveTextContent(label);
+    expect(view.container.querySelector('[data-motion=moving]')).toBeNull();
+    view.unmount();
   });
 });
