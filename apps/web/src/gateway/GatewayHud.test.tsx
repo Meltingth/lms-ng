@@ -87,6 +87,44 @@ describe('Gateway snapshots',()=>{
 
 describe('Gateway HUD polling',()=>{
   afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
+  it('keeps W-04 selectable and explicitly disabled while offline',async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch',vi.fn().mockRejectedValue(Error('offline')));
+    const view=render(<GatewayHud/>);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+    expect(screen.getByRole('alert')).toHaveTextContent('การเชื่อมต่อขาด');
+    expect(screen.getAllByTestId(/^gw-lift-/)).toHaveLength(5);
+    const fourth=screen.getByRole('button',{name:/LIFT 04.*ปิดใช้งาน/});
+    expect(fourth).not.toHaveTextContent(/ขาดสัญญาณ|ไม่มีข้อมูล|รหัสดิบ|ได้ยินล่าสุด/);
+    expect(screen.getByText('0 / 4')).toBeInTheDocument();
+    fireEvent.click(fourth);
+    expect(fourth).toHaveAttribute('aria-pressed','true');
+    const detail=screen.getByRole('region',{name:'รายละเอียด LIFT 04'});
+    expect(detail).toHaveTextContent('ปิดใช้งาน');
+    expect(detail).not.toHaveTextContent(/ไม่มีรายการ|ไม่มีเวลา|ไม่ได้รับประวัติ|ไม่มีข้อมูล/);
+    view.unmount();
+  });
+  it('keeps an unexpected disabled row out of the active count, details and history',async()=>{
+    vi.useFakeTimers();
+    vi.setSystemTime(wall);
+    const disabled={...row,lift:4,code:36,floor:'34',stops:[{at:time,code:36,floor:'34'}]};
+    const lifts=[...[1,2,3,5].map(lift=>({...row,lift})),disabled];
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({now:time,lifts})}));
+    const view=render(<GatewayHud/>);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+    expect(screen.getByText('4 / 4')).toBeInTheDocument();
+    expect(screen.getByText(/พบ.*04.*ปิดใช้งาน/)).toBeInTheDocument();
+    const fourth=screen.getByRole('button',{name:/LIFT 04.*ปิดใช้งาน/});
+    fireEvent.click(fourth);
+    const detail=screen.getByRole('region',{name:'รายละเอียด LIFT 04'});
+    for(const part of [fourth,detail]){
+      expect(part).toHaveTextContent('ปิดใช้งาน');
+      expect(part).not.toHaveTextContent(/34|36|07:00:00|รายงานล่าสุด/);
+    }
+    fireEvent.click(screen.getByTestId('gw-lift-1'));
+    expect(screen.getByRole('region',{name:'รายละเอียด LIFT 01'})).toHaveTextContent(/อายุ.*ST.*ยืนยันไม่ได้/);
+    view.unmount();
+  });
   it('waits for a new snapshot after loss and never fills missing cars with simulated values',async()=>{
     vi.useFakeTimers();
     vi.setSystemTime(wall);
@@ -101,7 +139,7 @@ describe('Gateway HUD polling',()=>{
     await advance(0);
     const car=screen.getByTestId('gw-lift-2');
     expect(car).toHaveTextContent('รายงานล่าสุด · ขึ้น');
-    expect(screen.getByTestId('gw-lift-4')).toHaveTextContent('ไม่มีข้อมูล');
+    expect(screen.getByTestId('gw-lift-4')).toHaveTextContent('ปิดใช้งาน');
     fireEvent.click(car);
     expect(car).toHaveAttribute('aria-pressed','true');
     for(const _ of [1,2]) {

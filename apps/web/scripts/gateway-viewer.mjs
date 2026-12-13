@@ -69,6 +69,8 @@ function project(record, fields) {
 function publicSnapshot(data) {
   if (typeof data?.now !== 'string' || !Array.isArray(data.lifts)) throw new Error('Invalid snapshot');
   const lifts = data.lifts.map(item => {
+    // Keep only the identifier so that a disabled channel can trigger a warning.
+    if (item?.lift === 4) return { lift: 4 };
     const row = project(item, liftFields);
     if (item.problems != null) {
       if (!Array.isArray(item.problems) || item.problems.some(value => typeof value !== 'string')) {
@@ -85,12 +87,21 @@ function publicSnapshot(data) {
   return { now: data.now, lifts };
 }
 
-function snapshot(port, timeoutMs) {
+// A dedicated client can supply one SSH direct-tcpip stream. Never fall back to TCP.
+export function readViewerStream(stream, timeoutMs = 4000) {
+  if (!stream?.readable || !stream.writable || typeof stream.destroy !== 'function') {
+    throw new TypeError('Expected a connected private stream');
+  }
+  return snapshot(8765, timeoutMs, stream).finally(() => stream.destroy());
+}
+
+function snapshot(port, timeoutMs, stream) {
   return new Promise(resolveResult => {
     const fail = () => resolveResult([502, '{"error":"gateway_unavailable"}']);
     const invalid = () => resolveResult([502, '{"error":"invalid_snapshot"}']);
     // No redirects, inherited cookies, credentials, or caller-controlled request options.
-    const request = get({ hostname: HOST, port, path: '/api/now', agent: false, headers: { Accept: 'application/json' } }, async response => {
+    const transport = stream ? { createConnection: () => stream } : { agent: false };
+    const request = get({ hostname: HOST, port, path: '/api/now', ...transport, headers: { Accept: 'application/json' } }, async response => {
       try {
         if (response.statusCode !== 200) return fail();
         if (!/^application\/json(?:\s*;|$)/i.test(response.headers['content-type'] ?? '') ||

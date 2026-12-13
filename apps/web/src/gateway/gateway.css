@@ -55,6 +55,9 @@ body { min-width: 320px; }
 .gw-held .gw-floor {color:#aec1cd}
 .gw-absent {background:#0a1621}
 .gw-absent .gw-shaft-body {background:repeating-linear-gradient(-45deg,transparent 0 10px,#7994aa0b 10px 12px)}
+.gw-disabled-label {place-self:center;display:grid;justify-items:center;gap:.7em;color:#c4d6e3;font-size:1.25em;font-weight:600}
+.gw-disabled-label svg {width:2.2em;color:#8da4b6}
+.gw-disabled-detail {grid-column:1/-1}
 .gw-meta b {color:#dceaf4}
 .gw-detail {grid-template-columns:1.1fr 2.2fr 1.23fr;gap:0;border:1px solid var(--edge);background:#0b1926}
 .gw-detail>div {min-width:0;padding:1em 1.25em;display:flex;flex-direction:column;gap:.25em}

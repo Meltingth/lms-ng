@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import { createViewer } from './gateway-viewer.mjs';
+import * as viewerModule from './gateway-viewer.mjs';
+import { Duplex } from 'node:stream';
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test');
 const HOST = '127.0.0.1';
@@ -77,6 +79,38 @@ test('serves the built HUD and accepts only the exact same-origin snapshot reque
     assert.equal(ok.headers['x-private'], undefined);
     assert.deepEqual(seen, [{ method: 'GET', path: '/api/now', cookie: undefined, custom: undefined }]);
   });
+});
+
+test('drops disabled W-04 details before they reach the display', async () => {
+  const now = '2001-01-01 12:00:00';
+  await withServers((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ now, lifts: [{ lift: 4, code: 22, floor: '20', running: true,
+      stops: [{ code: 4 }], problems: ['ignored'] }, { lift: 5, code: 2 }] }));
+  }, async port => {
+    const result = await call(port, '/api/now');
+    assert.deepEqual(JSON.parse(result.body), { now, lifts: [{ lift: 4 }, { lift: 5, code: 2 }] });
+  });
+});
+
+test('reads an already connected private stream without requiring a local HTTP listener', async () => {
+  assert.equal(typeof viewerModule.readViewerStream, 'function');
+  let sent = '';
+  const stream = new Duplex({
+    read() {},
+    write(chunk, encoding, done) {
+      sent += chunk.toString();
+      this.push('HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: ' +
+        Buffer.byteLength(sample) + '\r\n\r\n' + sample);
+      this.push(null);
+      done();
+    },
+  });
+  const [status, body] = await viewerModule.readViewerStream(stream, 1000);
+  assert.equal(status, 200);
+  assert.deepEqual(JSON.parse(body), JSON.parse(sample));
+  assert.match(sent, /^GET \/api\/now HTTP\/1\.1\r\n/);
+  assert.throws(() => viewerModule.readViewerStream(undefined), /private stream/);
 });
 
 test('will not serve embedded source maps even inside the current hashed bundle', () => {

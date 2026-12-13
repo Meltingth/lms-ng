@@ -4,6 +4,8 @@ import {FullscreenButton} from '../features/display/FullscreenButton';
 import {channels,describe,linkOf,observeClock,parseSnapshot,receive,snapshotAge,SnapshotError,type Channel,type Feed,type Link,type Observation} from './observations';
 
 const format=(n:number)=>String(n).padStart(2,'0');
+const disabledChannel:Channel=4;
+const activeChannels=channels.filter(id=>id!==disabledChannel);
 const linkLabels={waiting:'กำลังเชื่อมต่อ',connected:'รับข้อมูลอยู่',lost:'การเชื่อมต่อขาด',stale:'ข้อมูลค้าง',clock:'ตรวจสอบเวลาเครื่อง',timeout:'Gateway ตอบสนองช้า',schema:'รูปแบบข้อมูลไม่ถูกต้อง',identity:'ข้อมูลประจำลิฟต์ไม่ถูกต้อง'};
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const date=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric'});
@@ -54,6 +56,19 @@ function useGateway() {
 function Shaft({id,row,link,age,selected,select}:{
   id:Channel; row?:Observation; link:Link; age:number; selected:boolean; select:()=>void
 }) {
+  if(id===disabledChannel) return <button type="button" className="gw-shaft gw-absent gw-disabled"
+    data-testid={'gw-lift-'+id} data-motion="unknown" aria-pressed={selected} onClick={select}>
+    <span className="gw-id"><span>LIFT {format(id)}</span><small>PASSENGER</small></span>
+    <span className="gw-shaft-body">
+      <span className="gw-disabled-label">
+        <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="16" cy="16" r="13"/><path d="M7 7l18 18"/>
+        </svg>
+        ปิดใช้งาน
+      </span>
+    </span>
+    <span className="gw-meta">ไม่รวมในยอดสรุป</span>
+  </button>;
   const {reported,heard,action,aging}=describe(row,link,age);
   const limit=id===5?47:46;
   const coordinate=row?.code && row.label ? (row.code-1)/(limit-1) : null;
@@ -87,10 +102,11 @@ export function GatewayHud() {
   const wall=Date.now();
   const age=snapshot?snapshotAge(snapshot,tick,wall):0;
   const link=linkOf(feed,tick,wall);
-  const row=snapshot?.rows.get(selected);
+  const disabled=selected===disabledChannel;
+  const row=disabled?undefined:snapshot?.rows.get(selected);
   const selectedState=describe(row,link,age);
-  const views=channels.map(id=>describe(snapshot?.rows.get(id),link,age));
-  const reports=views.filter(v=>v.reported!==null).length;
+  const activeRows=activeChannels.map(id=>snapshot?.rows.get(id)).filter(row=>row!==undefined);
+  const reports=activeRows.filter(row=>describe(row,link,age).reported!==null).length;
   const missingHistory=!row||row.history==='missing'?'ไม่ได้รับประวัติจอด':
     row.history==='invalid'?'ประวัติจอดไม่ถูกต้อง':'ไม่มีจุดจอดที่แสดงได้';
   return <main className="gw">
@@ -108,19 +124,25 @@ export function GatewayHud() {
     </div>
     {link!=='connected' && <div className="gw-warning" role="alert">{linkLabels[link]} · {snapshot?'แสดงค่าที่ได้รับล่าสุด รอข้อมูลชุดใหม่':'รอข้อมูลจาก Gateway'}</div>}
     <section className="gw-counts" aria-label="สรุปสถานะจาก Gateway">
-      <div><small>ช่องที่มีข้อมูล</small><b>{snapshot?.rows.size??0} / 5</b></div>
+      <div><small>ช่องที่มีข้อมูล</small><b>{activeRows.length} / {activeChannels.length}</b></div>
       <div><small>อ่านสถานะล่าสุดได้</small><b className="tone-cyan">{link==='connected'?reports:'—'}</b></div>
       <div><small>อายุข้อมูลชุดนี้</small><b>{snapshot?Math.floor(age/1000)+' วิ.':'—'}</b></div>
       <div><small>อายุสถานะ ST</small><b className="tone-amber gw-unknown">ยังยืนยันไม่ได้</b></div>
     </section>
-    {snapshot?.unverifiedChannel && <div className="gw-warning">พบช่อง 04 ที่ยังไม่ได้รับรอง จึงไม่นำมารวมในหน้าจอ</div>}
+    {snapshot?.unverifiedChannel && <div role="status" className="gw-warning">พบข้อมูลช่อง 04 ที่ปิดใช้งาน ข้อมูลนี้จะไม่แสดงและไม่นับรวม</div>}
     <div className="gw-grid" aria-label="เลือกลิฟต์เพื่อดูรายละเอียด">
       {channels.map(id=><Shaft key={id} id={id} row={snapshot?.rows.get(id)} link={link} age={age}
         selected={id===selected} select={()=>setSelected(id)}/>)}
     </div>
-    <section className="gw-detail">
+    <section className="gw-detail" aria-label={'รายละเอียด LIFT '+format(selected)}>
+      {disabled?<div className="gw-selected gw-disabled-detail">
+        <small>รายละเอียด · LIFT {format(selected)}</small>
+        <b>ปิดใช้งาน</b>
+        <span>ช่องนี้ไม่แสดงสถานะและประวัติจอด และไม่นับรวมในยอดสรุป</span>
+      </div>:<>
       <div className="gw-selected"><small>รายละเอียด · LIFT {format(selected)}</small><b>{selectedState.action}</b>
-        <span>{row?.asOf?'Viewer รายงาน ณ '+row.asOf:'ไม่มีเวลายืนยัน'}</span></div>
+        <span>{row?.asOf?'Viewer รายงาน ณ '+row.asOf:'ไม่มีเวลายืนยัน'}</span>
+        {row && <span>อายุสถานะ ST ยังยืนยันไม่ได้</span>}</div>
       <div className="gw-history"><small>จุดจอดที่ Gateway รายงาน · ล่าสุดก่อน</small>
         <div>{row?.stops.length?row.stops.slice(0,5).map((stop,i)=><span key={i} title={stop.at}>
           <b>{stop.label}</b><small>{stop.by?'≤ ':''}{stop.at.slice(11)}</small>
@@ -130,6 +152,7 @@ export function GatewayHud() {
         <span>{row?.viewerText && !row.label?'Viewer ส่งค่า “'+row.viewerText+'” · LMS ยังไม่ยืนยันชั้น':
           row?'เวลาได้ยินสัญญาณรวมสัญญาณระบุตัวบอร์ด':'ไม่มีข้อมูลสำหรับลิฟต์นี้'}</span>
       </div>
+      </>}
     </section>
     <footer><span>แสดงค่าล่าสุดที่รายงาน • ยังยืนยันตำแหน่งและการเคลื่อนที่ปัจจุบันไม่ได้</span>
       <span>ตรวจทุก 2 วินาที · ไม่ใช้ควบคุมลิฟต์หรือยืนยันความปลอดภัย</span></footer>
