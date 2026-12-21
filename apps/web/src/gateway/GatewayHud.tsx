@@ -76,20 +76,22 @@ function Icon({name}:{name:keyof typeof shapes}){
     stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={shapes[name]}/></svg>;
 }
 
-function presentation(id:Channel,row:Observation|undefined,link:Link,age:number) {
-  const state=describe(row,link,age);
+function presentation(id:Channel,row:Observation|undefined,link:Link,age:number,sinceReceipt:number) {
+  const state=describe(row,link,age,sinceReceipt);
   const disabled=id===disabledChannel;
   const blocked=disabled||row?.outOfService===true;
   const alert=row?.alarm===true;
   const report=row?.label?state.reported:null;
-  const tone=blocked||alert?'red':report==='ขึ้น'?'up':report==='ลง'?'down':report==='จอด'?'stopped':'unknown';
+  const stale=state.sourceFreshness==='STALE';
+  const tone=blocked||alert||stale?'red':report==='ขึ้น'?'up':report==='ลง'?'down':report==='จอด'?'stopped':'unknown';
   const status=disabled?'ปิดใช้งาน':blocked?(alert?'งดให้บริการ · แจ้งเตือน':'งดให้บริการ'):
     alert?'มีสัญญาณแจ้งเตือน':link!=='connected'?'รอยืนยันตำแหน่ง':
-    !row?'ไม่มีข้อมูล':!row.label?'ยังไม่ยืนยันชั้น':!report?state.reason:
+    !row?'ไม่มีข้อมูล':stale?'สถานะ ST ล้าสมัย':!row.label?'ยังไม่ยืนยันชั้น':!report?state.reason:
     state.aging?'สัญญาณล่าช้า':report==='วิ่ง'?'ไม่ทราบทิศทาง':row.passing?'อยู่ระหว่างชั้น':'รับข้อมูลอยู่';
-  const warn=tone==='unknown'||state.aging||!row?.label;
+  const warn=tone==='unknown'||stale||state.aging||!row?.label;
   const receiving=link==='connected' && !blocked && !alert && !warn && report!==null;
-  return {...state,reported:report,tone,disabled,blocked,alert,status,warn,receiving,
+  const stText=state.stAge===null?'ยังยืนยันไม่ได้':state.stAge.toLocaleString('en-US')+' วิ. · '+(stale?'ล้าสมัย':'ในเกณฑ์');
+  return {...state,stText,reported:report,tone,disabled,blocked,alert,status,warn,receiving,
     direction:blocked?'งดบริการ':alert?'แจ้งเตือน':report==='จอด'?'หยุด':report==='วิ่ง'?'ไม่ทราบทิศ':report??'ไม่ทราบ'} as const;
 }
 type Presentation=ReturnType<typeof presentation>;
@@ -132,7 +134,7 @@ function Shaft({id,row,view,selected,select}:{
   const level=blocked?'—':row?.label??'—';
   return <button type="button" className={'gw-shaft'+(disabled?' gw-disabled':'')}
     data-testid={'gw-lift-'+id} data-motion="unknown" data-tone={tone}
-    aria-label={name+' '+typeOfLift(id)+' '+(disabled?'ปิดใช้งาน':(row?.passing?'ช่วงชั้น ':'ชั้นล่าสุด ')+level+' รายงานล่าสุด '+direction+' '+status)}
+    aria-label={name+' '+typeOfLift(id)+' '+(disabled?'ปิดใช้งาน':(row?.passing?'ช่วงชั้น ':'ชั้นล่าสุด ')+level+' รายงานล่าสุด '+direction+' '+status+' อายุ ST '+view.stText)}
     aria-pressed={selected} aria-controls="gw-details" onClick={select}>
     <span className="gw-id"><strong>{name}</strong><span className="gw-index" aria-hidden="true">{format(id)}</span></span>
     <Kind id={id}/>
@@ -150,6 +152,9 @@ function Shaft({id,row,view,selected,select}:{
     </span>
     <span className="gw-meta">
       {disabled?<span>ไม่นับรวมใน 4 ช่องที่ติดตาม</span>:<>
+        <span className="gw-st" data-st={view.sourceFreshness}>
+          <span><Icon name="clock"/>อายุ ST</span><strong>{view.stText}</strong>
+        </span>
         <span>รหัส <b>{row?.code??'—'}</b></span>
         <span>สัญญาณ <b>{heard===null?'—':heard+' วิ.'}</b></span>
       </>}
@@ -178,7 +183,8 @@ function Details({id,row,view}:{id:Channel;row?:Observation;view:Presentation}) 
       <div className="gw-quality" data-ok={view.receiving}>
         <h2><Icon name="signal"/>คุณภาพข้อมูล</h2>
         <b>{view.alert||view.blocked?status:row?.viewerText&&!row.label?'ป้ายชั้นไม่ตรงกับรหัส':!row?'ไม่มีรายการใน Gateway':status}</b>
-        <span>อายุสถานะ ST ยังยืนยันไม่ได้</span>
+        <span className="gw-st-detail" data-st={view.sourceFreshness}>อายุ ST {view.stText}</span>
+        {view.stAt!==null && <span>รับ ST เมื่อ <time dateTime={new Date(view.stAt).toISOString()}>{clock.format(view.stAt)}</time> น.</span>}
       </div>
     </>}
   </section>;
@@ -213,13 +219,14 @@ export function GatewayHud() {
   const {snapshot}=feed;
   const wall=Date.now();
   const age=snapshot?snapshotAge(snapshot,tick,wall):0;
+  const sinceReceipt=snapshot?Math.max(0,tick-snapshot.received):0;
   const link=linkOf(feed,tick,wall);
   const count=activeChannels.filter(id=>snapshot?.rows.has(id)).length;
-  const row=snapshot?.rows.get(selected);
   const items=channels.map(id=>{
     const reading=snapshot?.rows.get(id);
-    return {id,reading,view:presentation(id,reading,link,age)};
+    return {id,reading,view:presentation(id,reading,link,age,sinceReceipt)};
   });
+  const selectedItem=items.find(item=>item.id===selected)!;
   const unavailable=items.filter(item=>item.view.blocked).length;
   return <main className="gw">
     {frame}
@@ -259,10 +266,10 @@ export function GatewayHud() {
               selected={id===selected} select={()=>setSelected(id)}/>)}
         </div>
       </div>
-      <Details id={selected} row={row} view={presentation(selected,row,link,age)}/>
+      <Details id={selected} row={selectedItem.reading} view={selectedItem.view}/>
     </div>
     <footer><span><Icon name="info"/>แสดงรายงานล่าสุด ยังยืนยันตำแหน่งและการเคลื่อนที่ปัจจุบันไม่ได้</span>
-      <span className="gw-unknown">อายุสถานะ ST ยังยืนยันไม่ได้</span>
+      <span>อายุ ST นับจากสัญญาณสถานะล่าสุด · ล้าสมัยเมื่อครบ 90 วินาที</span>
       <span><Icon name="clock"/>ตรวจทุก 2 วินาที · เวลาไทย</span></footer>
   </main>;
 }

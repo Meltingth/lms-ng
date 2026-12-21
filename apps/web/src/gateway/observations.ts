@@ -2,7 +2,10 @@
 export const channels = [1, 2, 3, 4, 5] as const;
 export type Channel = typeof channels[number];
 export type Stop = { at:string; label:string; by:boolean };
+type StSample = { at:number; ageMs:number };
+type Freshness = 'VALID'|'STALE'|'UNKNOWN';
 export type Observation = {
+  st:StSample|null;
   channel:Channel; code:number|null; label:string|null; direction:'up'|'down'|null;
   running:boolean|null|undefined; hearing:boolean|null|undefined; live:boolean|null|undefined; heardAge:number|null;
   since:string|null; asOf:string|null; approximate:boolean|null|undefined; issues:number; stops:Stop[];
@@ -12,6 +15,7 @@ export type Observation = {
 export type Snapshot = {
   stamp:string; sourceTime:number; received:number; rows:Map<Channel,Observation>;
   unverifiedChannel:boolean; ageAtReceipt:number;
+  stHistory?:Map<Channel,StSample & {received:number}>;
 };
 export type Failure = 'lost'|'timeout'|'schema'|'identity'|'clock';
 export class SnapshotError extends Error {
@@ -28,6 +32,23 @@ function time(v:unknown) {
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0,19)===iso ? v : null;
 }
 const seconds = (v:unknown) => typeof v==='number' && Number.isFinite(v) && v>=0 ? v : null;
+
+// Both instants belong to the Gateway. Do not subtract a Gateway timestamp
+// from the Dell wall clock or use board beacons as ST measurements.
+function utcMillis(value:unknown) {
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)) return null;
+  const ms=Date.parse(value);
+  return Number.isFinite(ms)&&new Date(ms).toISOString()===value ? ms : null;
+}
+const stLimitMs=90_000;
+function stSample(item:Record<string,unknown>,sampled:number|null):StSample|null {
+  const at=utcMillis(item.last_valid_st_at);
+  if(sampled===null || at===null || at>sampled) return null;
+  const ageMs=sampled-at;
+  if(item.last_valid_st_age_s!==ageMs/1000 ||
+     item.st_freshness!==(ageMs>=stLimitMs?'STALE':'VALID')) return null;
+  return {at,ageMs};
+}
 
 // Preserve omission separately from explicit null/invalid and false.
 function flag(value:unknown) {
@@ -65,6 +86,8 @@ export function parseSnapshot(data:unknown, received:number):Snapshot {
   const stamp=time(data.now);
   const sourceTime=Date.parse((stamp??'').replace(' ','T')+'+07:00');
   if(!stamp || !Number.isFinite(sourceTime)) throw new SnapshotError('clock');
+  const sampled=utcMillis(data.st_sampled_at);
+  const reference=sampled!==null && Math.floor(sampled/1000)*1000===sourceTime ? sampled : null;
   const rows=new Map<Channel,Observation>();
   const seen=new Set<Channel>();
   for(const item of data.lifts) {
@@ -86,7 +109,7 @@ export function parseSnapshot(data:unknown, received:number):Snapshot {
       stops.sort((a,b)=>b.at.localeCompare(a.at));
     }
     rows.set(channel,{
-      channel,...position(channel,item),
+      channel,...position(channel,item),st:stSample(item,reference),
       alarm:item.alarm_active===true || (typeof item.activeAlarmCount==='number' &&
         Number.isSafeInteger(item.activeAlarmCount) && item.activeAlarmCount>0),
       outOfService:item.out_of_service===true || item.serviceStatus==='OUT_OF_SERVICE',
@@ -112,7 +135,24 @@ export function receive(feed:Feed, incoming:Snapshot, wallNow:number):Feed {
   if(incoming.sourceTime-wallNow>5000) return {snapshot:feed.snapshot,failed:true,issue:'clock'};
   const snapshot=accept(feed.snapshot,incoming);
   if(snapshot===feed.snapshot) return feed;
-  return {snapshot:{...snapshot,ageAtReceipt:Math.max(0,wallNow-incoming.sourceTime)},failed:false};
+  // Keep one high-water mark per car across missing or out-of-order reports.
+  // An unchanged ST must not turn green again because network latency varied.
+  const stHistory=new Map(feed.snapshot?.stHistory);
+  const rows=new Map(snapshot.rows);
+  for(const [id,row] of rows) {
+    if(!row.st) continue;
+    const prior=stHistory.get(id);
+    if(prior && row.st.at<prior.at) {
+      rows.set(id,{...row,st:null});
+      continue;
+    }
+    const elapsed=prior && row.st.at===prior.at
+      ? prior.ageMs+Math.max(0,snapshot.received-prior.received) : 0;
+    const st={at:row.st.at,ageMs:Math.max(row.st.ageMs,elapsed)};
+    rows.set(id,{...row,st});
+    stHistory.set(id,{...st,received:snapshot.received});
+  }
+  return {snapshot:{...snapshot,rows,stHistory,ageAtReceipt:Math.max(0,wallNow-incoming.sourceTime)},failed:false};
 }
 
 // A clock correction cannot erase time already spent in transit or in the browser.
@@ -135,15 +175,20 @@ export function observeClock(feed:Feed,now:number,wallNow:number):Feed {
   return ageAtReceipt>feed.snapshot.ageAtReceipt ? {...feed,snapshot:{...feed.snapshot,ageAtReceipt}} : feed;
 }
 
-export function describe(row:Observation|undefined,link:Link,elapsed:number) {
+export function describe(row:Observation|undefined,link:Link,elapsed:number,sinceReceipt=elapsed) {
   const heard=row?.heardAge!=null ? Math.floor(row.heardAge+Math.max(0,elapsed)/1000) : null;
+  const st=link==='connected' ? row?.st : null;
+  const stMs=st ? st.ageMs+Math.max(0,sinceReceipt) : null;
+  const stAge=stMs===null ? null : Math.floor(stMs/1000);
+  const sourceFreshness:Freshness=stMs===null?'UNKNOWN':stMs>=stLimitMs?'STALE':'VALID';
   const reason=!row?'ไม่มีข้อมูล':row.outOfService?'งดให้บริการ':row.alarm?'มีสัญญาณแจ้งเตือน':link!=='connected'?'ค่าล่าสุด':
+    sourceFreshness==='STALE'?'สถานะ ST ล้าสมัย':
     row.hearing==null?'ไม่ทราบสัญญาณ':!row.hearing?'ขาดสัญญาณ':
     heard===null?'ไม่ทราบอายุ':heard>=90?'ขาดสัญญาณ':row.live!==true?'รอยืนยันตำแหน่ง':
     row.issues>0?'ตรวจสอบข้อมูล':row.running==null?'ไม่ทราบสถานะ':row.code===null?'ไม่ทราบตำแหน่ง':null;
-  // R02 reports a last observation. Neither a beacon, live, as_of nor a new HTTP receipt proves valid ST.
+  // Even a recent frame only establishes the age of a report, never physical motion.
   const reported=reason||!row?null:!row.running?'จอด':row.direction==='up'?'ขึ้น':row.direction==='down'?'ลง':'วิ่ง';
-  return {heard,reported,moving:false,sourceFreshness:'UNKNOWN' as const,
-    action:reason??'รายงานล่าสุด · '+reported,reason:reason??'ยังไม่ยืนยันอายุ ST',
+  return {heard,reported,moving:false,sourceFreshness,stAge,stAt:st?.at??null,
+    action:reason??'รายงานล่าสุด · '+reported,reason:reason??(st?'รายงานล่าสุด':'ยังไม่ยืนยันอายุ ST'),
     aging:heard!==null && heard>=75 && heard<90};
 }

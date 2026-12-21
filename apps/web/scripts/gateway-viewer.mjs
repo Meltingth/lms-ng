@@ -67,12 +67,25 @@ function project(record, fields) {
   return result;
 }
 
+// Optional Viewer extension. Never forward free-form diagnostics or reject
+// an entire fleet because a single car's ST evidence is malformed.
+function stTimestamp(value) {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) ? value : null;
+}
 function publicSnapshot(data) {
   if (typeof data?.now !== 'string' || !Array.isArray(data.lifts)) throw new Error('Invalid snapshot');
   const lifts = data.lifts.map(item => {
     // Keep only the identifier so that a disabled channel can trigger a warning.
     if (item?.lift === 4) return { lift: 4 };
     const row = project(item, liftFields);
+    if (Object.hasOwn(item, 'last_valid_st_at')) row.last_valid_st_at = stTimestamp(item.last_valid_st_at);
+    if (Object.hasOwn(item, 'last_valid_st_age_s')) {
+      const age = item.last_valid_st_age_s;
+      row.last_valid_st_age_s = Number.isFinite(age) && age >= 0 ? age : null;
+    }
+    if (Object.hasOwn(item, 'st_freshness')) {
+      row.st_freshness = ['VALID', 'STALE', 'UNKNOWN'].includes(item.st_freshness) ? item.st_freshness : null;
+    }
     if (item.problems != null) {
       if (!Array.isArray(item.problems) || item.problems.some(value => typeof value !== 'string')) {
         throw new Error('Invalid problems');
@@ -85,7 +98,9 @@ function publicSnapshot(data) {
     } else if (item.stops === null) row.stops = null;
     return row;
   });
-  return { now: data.now, lifts };
+  const snapshot = { now: data.now, lifts };
+  if (Object.hasOwn(data, 'st_sampled_at')) snapshot.st_sampled_at = stTimestamp(data.st_sampled_at);
+  return snapshot;
 }
 
 // A dedicated client can supply one SSH direct-tcpip stream. Never fall back to TCP.

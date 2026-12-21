@@ -47,6 +47,22 @@ async function withServers(handle, run, timeoutMs = 2000) {
   }
 }
 
+test('allows only bounded ST evidence per enabled car without leaking arbitrary diagnostics', async () => {
+  const st_sampled_at='2026-01-01T00:00:00.000Z';
+  const row={lift:1,last_valid_st_at:st_sampled_at,last_valid_st_age_s:0,st_freshness:'VALID'};
+  const now='2026-01-01 07:00:00';
+  await withServers((req,res)=>{
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({now,st_sampled_at,lifts:[{...row,raw_st:'private'},{...row,lift:4},
+      {lift:3,last_valid_st_at:'private',last_valid_st_age_s:'private',st_freshness:'private'}]}));
+  },async port=>{
+    const result=await call(port,'/api/now');
+    assert.equal(result.status,200);
+    assert.deepEqual(JSON.parse(result.body),{now,st_sampled_at,lifts:[row,{lift:4},
+      {lift:3,last_valid_st_at:null,last_valid_st_age_s:null,st_freshness:null}]});
+  });
+});
+
 test('serves the built HUD and accepts only the exact same-origin snapshot request', async () => {
   const seen = [];
   await withServers((req, res) => {

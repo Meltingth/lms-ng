@@ -23,13 +23,28 @@ Open <http://127.0.0.1:4174/> and compare its Gateway timestamp, car IDs, direct
 - Five lift positions remain visible. W-04 is intentionally disabled. Its selectable card and details show ปิดใช้งาน even when disconnected. Only channels 1, 2, 3 and 5 contribute to the four-channel totals. If a W-04 row arrives, the HUD warns the operator and discards its readings and history. This display policy does not change Gateway configuration or commission a lift.
 - Every monitored card uses the source lift number. Missing channels stay empty. The shaft illustrates the raw code range only.
 - W-05 uses the service-car table from the 2026-12-13 LIFT-02 review of the Gateway decoder. The supplied floor must match its code in both the latest observation and history. Codes 1, 2 and 3 correspond to B1, 1 and 2. Codes 5–10 correspond to floors 3–8, including code 9 at floor 7. Codes 12–47 correspond to floors 9–44, including code 22 at floor 19. Codes 4 and 11 are transit intervals 2–3 and 8–9 only. Both hyphen and en dash are accepted for these intervals, and neither transit code appears in stop history. Missing or contradictory labels remain unconfirmed. The details panel may show the original Viewer value separately. This Viewer rule leaves the Platform registry and passenger profile unchanged.
-- The signal timer includes board identity beacons. It cannot establish the age of the last valid position measurement. At 75 seconds the signal ages. At 90 seconds the last direction / stop report is suppressed. A recent beacon and a fresh HTTP timestamp can coexist with stale lift state. The R02 interface supplies no independently validated ST timestamp. Treat source freshness as UNKNOWN, keep the last reported values clearly marked and never animate or count them as verified motion.
+- The signal timer includes board identity beacons. At 75 seconds the signal ages. At 90 seconds the last direction / stop report is suppressed. A recent beacon and a fresh HTTP timestamp can coexist with stale lift state. The separate ST timer measures the age of each car's last valid status frame. The R02 interface lacks this evidence and displays ยังยืนยันไม่ได้. Keep the last reported values clearly marked and never animate or count them as verified motion.
 - On request failure the display holds the last known values. Repeated snapshots cannot extend freshness or resume movement. The display flags a frozen snapshot after ten seconds and rejects times over five seconds ahead. A timestamp regression or invalid clock, identity error, malformed snapshot, timeout and connection failure have separate display states. A newer valid response is required for recovery. Check the Viewer before interpreting a held position.
 - Use the display for observation only. It cannot verify physical position, door state or passenger safety. Keep operational readings and evidence out of Git.
 
+## Optional ST evidence from the Viewer
+
+The original snapshot includes `now` in Bangkok time, to whole seconds. To enable per-car ages, the Viewer must also supply the following fields together.
+
+| Field | Required meaning |
+| --- | --- |
+| `st_sampled_at` | Original snapshot time, in the same second as `now`. Preserve the original value when serving a cached copy. |
+| `lifts[].last_valid_st_at` | Gateway receipt time of the latest verified complete ST frame for this car in the current session. |
+| `lifts[].last_valid_st_age_s` | JSON number equal to the difference of those two instants in integer milliseconds divided by 1000. |
+| `lifts[].st_freshness` | `VALID` below 90 seconds, `STALE` from 90 seconds. Use `UNKNOWN` with null receipt and age when unavailable. |
+
+Both instants use UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. The HUD checks calendar validity, ordering, elapsed time and the threshold before displaying a number. Missing, inconsistent or regressing evidence gives an unknown age for that car. An unavailable or expired snapshot hides all ages. W-04 never shows an age.
+
+The display adds monotonic time since receipt to the Gateway age, flooring only the displayed seconds. It cannot measure initial transport or cache delay. A repeated ST keeps counting across reports even if request latency changes. Only a later ST can reset that timer. Board beacons, file times, floor changes and the workstation wall clock cannot establish an ST time. A stale ST suppresses the last motion label. Service and alarm warnings retain priority.
+
 ## Local distribution
 
-The five cards use the TEST shell background, Thai text and a selectable detail panel. The arrows describe the last report only. Green indicates up, blue down, lilac stopped and amber an unknown state. Red is reserved for disabled service or an explicit alarm. A missing board, a diagnostic entry or an invalid floor code cannot trigger an alarm.
+The five cards use the TEST shell background, Thai text and a selectable detail panel. The arrows describe the last report only. Green indicates up, blue down, lilac stopped and amber an unknown state. Red highlights disabled service, an explicit alarm or expired ST data. The ST timer has a separate label and uses green for recent, red for stale and amber for unknown. No freshness state triggers an alarm.
 
 The read-only display recognizes the optional boolean flags `alarm_active` and `out_of_service`, a positive integer `activeAlarmCount`, or `serviceStatus` equal to `OUT_OF_SERVICE`. These are display inputs only. The audited Viewer does not guarantee those fields. The display never creates an alarm event or sends commands.
 
