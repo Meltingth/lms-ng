@@ -11,7 +11,12 @@ import { startDesktop } from './desktop.mjs';
 
 // Exercise the same polling and readiness logic without opening a listener,
 // publishing a credential or contacting any network service.
-test('one display stays open through a refused channel and recovers in place', async t => {
+test('one display stays open through a refused channel and recovers in place', t =>
+  exerciseDisplay(t, [0], 15000));
+test('one display recovers after five refusals and two cooldowns without republishing', t =>
+  exerciseDisplay(t, [0, 15000, 60000, 180000, 480000], 780000));
+
+async function exerciseDisplay(t, refusals, resume) {
   const root = mkdtempSync(join(tmpdir(), 'hud-test-'));
   mkdirSync(join(root, 'display'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -20,7 +25,7 @@ test('one display stays open through a refused channel and recovers in place', a
   const now = Date.parse('2001-06-15T08:00:00Z') / 1000;
   t.mock.method(Date, 'now', () => now * 1000);
   t.mock.method(performance, 'now', () => ms);
-  const samples = ['forward', now - 3, now - 2, now - 1, now];
+  const samples = [...refusals.map(() => 'forward'), now - 3, now - 2, now - 1, now];
   const server = new EventEmitter();
   server.listen = (port, address) => {
     assert.equal(address, '127.0.0.1');
@@ -36,17 +41,25 @@ test('one display stays open through a refused channel and recovers in place', a
     makeLink: () => makeLink(() => fakeClient(() => samples.shift()), () => ({})),
   });
   try {
-    assert.equal(status().state, 'ready');
-    assert.equal(status().source, 'retry-forward');
-    for (const [time, expected] of [[5000, 502], [15000, 502], [17000, 502], [19000, 200], [21000, 200]]) {
-      ms = time;
+    for (const [index, time] of refusals.entries()) {
+      if (index > 0) {
+        ms = time;
+        assert.equal((await clientPoll())[0], 502);
+      }
+      assert.equal(status().state, 'ready');
+      assert.equal(status().source, index < 3 ? 'retry-forward' : 'forward-cooldown');
+      assert.equal(status().retries, index + 1);
+    }
+    for (const [offset, expected] of [[-1, 502], [0, 502], [2000, 502], [4000, 200], [6000, 200]]) {
+      ms = resume + offset;
       assert.equal((await clientPoll())[0], expected);
     }
     assert.equal(status().state, 'reading');
     assert.equal(status().source, 'verified');
+    assert.equal(status().retries, 0);
     assert.equal(published, 1);
     assert.equal(server.listening, true);
   } finally {
     stop();
   }
-});
+}

@@ -1,6 +1,7 @@
 
 const unavailable=[502,'{"error":"gateway_unavailable"}'];
 const backoff=[15000,45000,120000];
+const forwardCooldown=5*60*1000;
 function stamp(body){
  const value=JSON.parse(body);
  if(typeof value?.now!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value.now)||
@@ -13,7 +14,7 @@ function stamp(body){
 }
 // One SSH session per attempt. An SSH handshake or authentication denial
 // stays terminal. Only a refused channel AFTER authentication is eligible
-// for a limited number of new sessions, using the same pinned profile.
+// for slow retries after the initial delays, using the same pinned profile.
 export function createFeed(makeLink){
  let link,flight,stopped=false,retries=0,next=0,source='waiting';
  let previous=-Infinity,count=0,generation,expiresAt=-Infinity;
@@ -28,9 +29,11 @@ export function createFeed(makeLink){
   if(link.blocked()){
    const why=link.reason();
    link.close();link=undefined;
-   if(why==='forward-denied'&&retries<backoff.length){
-    next=performance.now()+backoff[retries++];
-    return reset('retry-forward');
+   if(why==='forward-denied'){
+    const cooling=retries>=backoff.length;
+    next=performance.now()+(cooling?forwardCooldown:backoff[retries]);
+    retries++;
+    return reset(cooling?'forward-cooldown':'retry-forward');
    }
    stopped=true;return reset(why);
   }

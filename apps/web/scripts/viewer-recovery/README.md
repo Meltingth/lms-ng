@@ -13,7 +13,9 @@ Call `startDesktop({ base, port, makeLink, makeServer, publish })` in the privat
 
 ## Recovery
 
-A fresh connection needs three advancing, valid snapshots. Repeated cached timestamps cannot renew the original age limit. The browser stays offline while waiting. Ordinary transport failures back off for up to 60 seconds between attempts. A refused forwarding channel retires the authenticated session. The host can establish at most three replacements after delays of 15, 45 and 120 seconds. Stable verification resets the budget. A handshake or authentication failure stops retries immediately.
+A fresh connection needs three advancing, valid snapshots. Repeated cached timestamps cannot renew the original age limit. The browser stays offline while waiting and resumes in the same display session. Ordinary transport failures back off for up to 60 seconds between attempts.
+
+If the server refuses the forwarding channel after authentication, the host retires that connection and uses the same pinned profile for each new attempt. It waits 15, 45 and 120 seconds before the first three retries (`retry-forward`). After a fourth refusal, it waits at least five minutes between attempts (`forward-cooldown`). Browser polls cannot shorten this delay. Three verified snapshots reset the retry count. A handshake or authentication failure stops retries immediately, including during recovery.
 
 ## Tests
 

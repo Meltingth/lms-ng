@@ -33,13 +33,30 @@ test('reconnect only after backoff, including mid-run refusal, no old samples vi
  assert.equal(await x.read(),200);
  assert.equal(x.count(),3);
 });
-test('persistent forward refusal stops after three delayed new sessions',async t=>{
- const x=exercise(t,Array(10).fill('forward'));
- for(const delay of [0,15000,45000,120000,600000,600000]){
-  assert.equal(await x.read(delay),502);
- }
+test('four refusals enter cooldown and recover unattended on the same policy',async t=>{
+ const x=exercise(t,[...Array(5).fill('forward'),now-2,now-1,now,'forward']);
+ for(const delay of [0,15000,45000,120000])assert.equal(await x.read(delay),502);
  assert.equal(x.count(),4);
- assert.equal(x.feed.status().source,'forward-denied');
+ assert.deepEqual(x.feed.status(),{source:'forward-cooldown',retries:4,stopped:false});
+ for(let i=0;i<2;i++){
+  assert.equal(await x.read(299999),502);
+  assert.equal(await x.read(0),502);
+  assert.equal(x.count(),4+i);
+  assert.equal(await x.read(1),502);
+  assert.equal(x.count(),5+i);
+ }
+ assert.equal(await x.read(),502);
+ assert.equal(await x.read(),200);
+ assert.deepEqual(x.feed.status(),{source:'verified',retries:0,stopped:false});
+ assert.equal(await x.read(),502);
+ assert.deepEqual(x.feed.status(),{source:'retry-forward',retries:1,stopped:false});
+});
+test('a rejected identity during cooldown stops further attempts',async t=>{
+ const x=exercise(t,[...Array(4).fill('forward'),'client-authentication',now-2,now-1,now]);
+ for(const delay of [0,15000,45000,120000,300000,600000,600000])assert.equal(await x.read(delay),502);
+ assert.equal(x.count(),5);
+ assert.equal(x.feed.status().source,'authentication-denied');
+ assert.equal(x.feed.status().stopped,true);
 });
 for(const code of ['client-authentication','handshake']){
  test('never retry a '+code+' denial',async t=>{
