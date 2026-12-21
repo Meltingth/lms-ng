@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:gateway": "tsc --noEmit && vite build --config vite.gateway.config.ts",
+    "preview:gateway": "node scripts/gateway-viewer.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/browser-qa.mjs"
@@ -28,6 +30,7 @@
     "playwright": "^1.63.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.6",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "ws": "8.21.3"
   }
 }

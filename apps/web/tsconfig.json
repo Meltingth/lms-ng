@@ -6,5 +6,5 @@
     "esModuleInterop": true, "allowSyntheticDefaultImports": true,
     "isolatedModules": true, "noEmit": true, "types": ["vitest/globals", "node"]
   },
-  "include": ["src", "vite.config.ts", "../../packages/ui-kit/src"]
+  "include": ["src", "gateway", "vite.config.ts", "vite.gateway.config.ts", "../../packages/ui-kit/src"]
 }

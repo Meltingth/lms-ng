@@ -1,0 +1,234 @@
+{
+  "origin": "SIMULATED",
+  "board": 9,
+  "rows": 52,
+  "states": [
+    {
+      "code": 2,
+      "running": false,
+      "direction": "IDLE",
+      "label": "1",
+      "observedAt": "2001-01-01T05:00:39.999Z"
+    },
+    {
+      "code": 2,
+      "running": false,
+      "direction": "IDLE",
+      "label": "1",
+      "observedAt": "2001-01-01T05:01:10.000Z"
+    },
+    {
+      "code": 2,
+      "running": true,
+      "direction": "UNKNOWN",
+      "label": "1",
+      "observedAt": "2001-01-01T05:01:10.920Z"
+    },
+    {
+      "code": 3,
+      "running": true,
+      "direction": "UP",
+      "label": "2",
+      "observedAt": "2001-01-01T05:01:14.471Z"
+    },
+    {
+      "code": 4,
+      "running": true,
+      "direction": "UP",
+      "label": null,
+      "observedAt": "2001-01-01T05:01:17.220Z"
+    },
+    {
+      "code": 5,
+      "running": true,
+      "direction": "UP",
+      "label": "3",
+      "observedAt": "2001-01-01T05:01:19.222Z"
+    },
+    {
+      "code": 6,
+      "running": true,
+      "direction": "UP",
+      "label": "4",
+      "observedAt": "2001-01-01T05:01:20.922Z"
+    },
+    {
+      "code": 7,
+      "running": true,
+      "direction": "UP",
+      "label": "5",
+      "observedAt": "2001-01-01T05:01:22.424Z"
+    },
+    {
+      "code": 8,
+      "running": true,
+      "direction": "UP",
+      "label": "6",
+      "observedAt": "2001-01-01T05:01:23.824Z"
+    },
+    {
+      "code": 9,
+      "running": true,
+      "direction": "UP",
+      "label": null,
+      "observedAt": "2001-01-01T05:01:25.128Z"
+    },
+    {
+      "code": 10,
+      "running": true,
+      "direction": "UP",
+      "label": "8",
+      "observedAt": "2001-01-01T05:01:26.428Z"
+    },
+    {
+      "code": 11,
+      "running": true,
+      "direction": "UP",
+      "label": null,
+      "observedAt": "2001-01-01T05:01:27.730Z"
+    },
+    {
+      "code": 12,
+      "running": true,
+      "direction": "UP",
+      "label": "9",
+      "observedAt": "2001-01-01T05:01:29.030Z"
+    },
+    {
+      "code": 12,
+      "running": true,
+      "direction": "UP",
+      "label": "9",
+      "observedAt": "2001-01-01T05:01:29.031Z"
+    },
+    {
+      "code": 12,
+      "running": false,
+      "direction": "IDLE",
+      "label": "9",
+      "observedAt": "2001-01-01T05:01:31.682Z"
+    },
+    {
+      "code": 12,
+      "running": false,
+      "direction": "IDLE",
+      "label": "9",
+      "observedAt": "2001-01-01T05:01:38.082Z"
+    },
+    {
+      "code": 12,
+      "running": false,
+      "direction": "IDLE",
+      "label": "9",
+      "observedAt": "2001-01-01T05:02:45.762Z"
+    },
+    {
+      "code": 12,
+      "running": true,
+      "direction": "UNKNOWN",
+      "label": "9",
+      "observedAt": "2001-01-01T05:02:46.682Z"
+    },
+    {
+      "code": 11,
+      "running": true,
+      "direction": "DOWN",
+      "label": null,
+      "observedAt": "2001-01-01T05:02:50.682Z"
+    },
+    {
+      "code": 10,
+      "running": true,
+      "direction": "DOWN",
+      "label": "8",
+      "observedAt": "2001-01-01T05:02:52.986Z"
+    },
+    {
+      "code": 9,
+      "running": true,
+      "direction": "DOWN",
+      "label": null,
+      "observedAt": "2001-01-01T05:02:54.986Z"
+    },
+    {
+      "code": 8,
+      "running": true,
+      "direction": "DOWN",
+      "label": "6",
+      "observedAt": "2001-01-01T05:02:56.688Z"
+    },
+    {
+      "code": 7,
+      "running": true,
+      "direction": "DOWN",
+      "label": "5",
+      "observedAt": "2001-01-01T05:02:58.189Z"
+    },
+    {
+      "code": 6,
+      "running": true,
+      "direction": "DOWN",
+      "label": "4",
+      "observedAt": "2001-01-01T05:02:59.594Z"
+    },
+    {
+      "code": 5,
+      "running": true,
+      "direction": "DOWN",
+      "label": "3",
+      "observedAt": "2001-01-01T05:03:00.894Z"
+    },
+    {
+      "code": 4,
+      "running": true,
+      "direction": "DOWN",
+      "label": null,
+      "observedAt": "2001-01-01T05:03:02.196Z"
+    },
+    {
+      "code": 3,
+      "running": true,
+      "direction": "DOWN",
+      "label": "2",
+      "observedAt": "2001-01-01T05:03:03.496Z"
+    },
+    {
+      "code": 2,
+      "running": true,
+      "direction": "DOWN",
+      "label": "1",
+      "observedAt": "2001-01-01T05:03:04.800Z"
+    },
+    {
+      "code": 1,
+      "running": true,
+      "direction": "DOWN",
+      "label": "B1",
+      "observedAt": "2001-01-01T05:03:06.100Z"
+    },
+    {
+      "code": 1,
+      "running": true,
+      "direction": "DOWN",
+      "label": "B1",
+      "observedAt": "2001-01-01T05:03:06.101Z"
+    },
+    {
+      "code": 1,
+      "running": false,
+      "direction": "IDLE",
+      "label": "B1",
+      "observedAt": "2001-01-01T05:03:08.752Z"
+    },
+    {
+      "code": 1,
+      "running": false,
+      "direction": "IDLE",
+      "label": "B1",
+      "observedAt": "2001-01-01T05:03:11.852Z"
+    }
+  ],
+  "fixture_sha256": "8a1e7fa8cc57c29bf552b184ca6e54e06c3f7c9059594b2d3b075faea8b957c8",
+  "identityTest": "foreign board rows withheld",
+  "debounceMs": 250
+}

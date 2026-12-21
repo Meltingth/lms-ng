@@ -13,5 +13,6 @@ __pycache__/
 
 # Local frontend build and browser output
 apps/web/dist/
+apps/web/dist-gateway/
 apps/web/test-results/
 apps/web/playwright-report/
