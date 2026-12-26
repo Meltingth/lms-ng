@@ -92,7 +92,7 @@ describe('Gateway HUD polling',()=>{
     vi.stubGlobal('fetch',vi.fn().mockRejectedValue(Error('offline')));
     const view=render(<GatewayHud/>);
     await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
-    expect(screen.getByRole('alert')).toHaveTextContent('การเชื่อมต่อขาด');
+    expect(screen.getByRole('alert')).toHaveTextContent('ขาดการเชื่อมต่อ');
     expect(screen.getAllByTestId(/^gw-lift-/)).toHaveLength(5);
     const fourth=screen.getByRole('button',{name:/T3-PL-04.*ปิดใช้งาน/});
     expect(fourth).not.toHaveTextContent(/ขาดสัญญาณ|ไม่มีข้อมูล|รหัสดิบ|ได้ยินล่าสุด/);
@@ -122,7 +122,7 @@ describe('Gateway HUD polling',()=>{
       expect(part).not.toHaveTextContent(/34|36|07:00:00|รายงานล่าสุด/);
     }
     fireEvent.click(screen.getByTestId('gw-lift-1'));
-    expect(screen.getByRole('region',{name:'รายละเอียด T3-PL-01'})).toHaveTextContent(/อายุ.*ST.*ยืนยันไม่ได้/);
+    expect(screen.getByRole('region',{name:'รายละเอียด T3-PL-01'})).toHaveTextContent('ยังไม่ทราบเวลาอัปเดต');
     view.unmount();
   });
   it('waits for a new snapshot after loss and never fills missing cars with simulated values',async()=>{
@@ -144,7 +144,7 @@ describe('Gateway HUD polling',()=>{
     expect(car).toHaveAttribute('aria-pressed','true');
     for(const _ of [1,2]) {
       await advance(2000);
-      expect(screen.getByRole('alert')).toHaveTextContent('การเชื่อมต่อขาด');
+      expect(screen.getByRole('alert')).toHaveTextContent('ขาดการเชื่อมต่อ');
       expect(car).toHaveAttribute('data-motion','unknown');
       expect(car).toHaveTextContent('ชั้นล่าสุด');
       expect(car).not.toHaveTextContent('รายงานล่าสุด · ขึ้น');
@@ -234,7 +234,7 @@ describe('Gateway error diagnosis',()=>{
     [200,{now:time,lifts:{}},'รูปแบบข้อมูลไม่ถูกต้อง'],
     [200,{now:'bad date',lifts:[]},'ตรวจสอบเวลาเครื่อง'],
     [502,{error:'invalid_snapshot'},'รูปแบบข้อมูลไม่ถูกต้อง'],
-    [502,{error:'gateway_unavailable'},'การเชื่อมต่อขาด'],
+    [502,{error:'gateway_unavailable'},'ขาดการเชื่อมต่อ'],
     [504,{error:'gateway_timeout'},'Gateway ตอบสนองช้า'],
   ] as const)('classifies %i and %j without creating observations',async(status,body,label)=>{
     vi.useFakeTimers();

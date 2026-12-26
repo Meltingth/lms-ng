@@ -182,13 +182,13 @@ export function describe(row:Observation|undefined,link:Link,elapsed:number,sinc
   const stAge=stMs===null ? null : Math.floor(stMs/1000);
   const sourceFreshness:Freshness=stMs===null?'UNKNOWN':stMs>=stLimitMs?'STALE':'VALID';
   const reason=!row?'ไม่มีข้อมูล':row.outOfService?'งดให้บริการ':row.alarm?'มีสัญญาณแจ้งเตือน':link!=='connected'?'ค่าล่าสุด':
-    sourceFreshness==='STALE'?'สถานะ ST ล้าสมัย':
+    sourceFreshness==='STALE'?'สถานะลิฟต์ไม่อัปเดต':
     row.hearing==null?'ไม่ทราบสัญญาณ':!row.hearing?'ขาดสัญญาณ':
     heard===null?'ไม่ทราบอายุ':heard>=90?'ขาดสัญญาณ':row.live!==true?'รอยืนยันตำแหน่ง':
     row.issues>0?'ตรวจสอบข้อมูล':row.running==null?'ไม่ทราบสถานะ':row.code===null?'ไม่ทราบตำแหน่ง':null;
   // Even a recent frame only establishes the age of a report, never physical motion.
   const reported=reason||!row?null:!row.running?'จอด':row.direction==='up'?'ขึ้น':row.direction==='down'?'ลง':'วิ่ง';
   return {heard,reported,moving:false,sourceFreshness,stAge,stAt:st?.at??null,
-    action:reason??'รายงานล่าสุด · '+reported,reason:reason??(st?'รายงานล่าสุด':'ยังไม่ยืนยันอายุ ST'),
+    action:reason??'รายงานล่าสุด · '+reported,reason:reason??(st?'รายงานล่าสุด':'ยังไม่ทราบเวลาอัปเดต'),
     aging:heard!==null && heard>=75 && heard<90};
 }

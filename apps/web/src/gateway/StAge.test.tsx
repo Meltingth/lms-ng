@@ -77,24 +77,66 @@ it('shows the right age per car, even across midnight, clock offset and selectio
   await advance(0);
   const card=(id:number)=>screen.getByTestId('gw-lift-'+id);
   const st=(id:number)=>card(id).querySelector('.gw-st');
-  expect(st(1)).toHaveTextContent('12 วิ.');
+  expect(st(1)).toHaveTextContent('12 วินาทีก่อน');
   expect(st(1)).toHaveAttribute('data-st','VALID');
   expect(st(3)).toHaveAttribute('data-st','UNKNOWN');
+  expect(st(3)).toHaveTextContent('ยังไม่ทราบเวลา');
   expect(st(4)).toBeNull();
-  expect(st(5)).toHaveTextContent('92 วิ.');
+  expect(st(5)).toHaveTextContent('1 นาที 32 วินาทีก่อน');
   expect(st(5)).toHaveAttribute('data-st','STALE');
+  expect(card(5)).toHaveAccessibleName(/สถานะลิฟต์ไม่อัปเดต อัปเดตล่าสุด 1 นาที 32 วินาทีก่อน/);
+  expect(ui.container).not.toHaveTextContent(/\bST\b|ล้าสมัย/);
+  expect(ui.container.querySelector('footer')).toHaveTextContent('ครบ 90 วินาที');
   expect(card(5)).not.toHaveTextContent('ขึ้น');
   fireEvent.click(card(2));
   const detail=screen.getByRole('region',{name:'รายละเอียด T3-PL-02'});
   expect(detail).toHaveTextContent('23:58:31');
-  expect(detail).toHaveTextContent('89 วิ.');
+  expect(detail).toHaveTextContent('1 นาที 29 วินาทีก่อน');
   await advance(1000);
   expect(st(2)).toHaveAttribute('data-st','STALE');
-  expect(detail).toHaveTextContent('90 วิ.');
+  expect(detail).toHaveTextContent('1 นาที 30 วินาทีก่อน');
+  expect(detail).toHaveTextContent('ยังยืนยันชั้นและทิศทางปัจจุบันไม่ได้');
+  expect(detail).toHaveTextContent('ชั้นที่แสดงเป็นชั้นล่าสุดที่ทราบ');
   expect(card(2)).not.toHaveTextContent('ขึ้น');
   await advance(2000);
-  expect(st(2)).toHaveTextContent('92 วิ.');
+  expect(st(2)).toHaveTextContent('1 นาที 32 วินาทีก่อน');
   fireEvent.click(card(4));
   expect(ui.container.querySelector('#gw-details [data-st]')).toBeNull();
+  ui.unmount();
+});
+
+it('explains unavailable timestamps without suggesting a service or connection failure',async()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(wall);
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({now:sample.now,lifts:[base]})}));
+  const ui=render(<GatewayHud/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+  const card=screen.getByTestId('gw-lift-1');
+  expect(card).toHaveAccessibleName(/รับข้อมูลอยู่ ยังไม่ทราบเวลาอัปเดต/);
+  expect(card).not.toHaveTextContent(/ไม่อัปเดต|งดให้บริการ|ล้าสมัย/);
+  expect(ui.container.querySelector('.gw-st-detail')).toHaveTextContent('ยังไม่ทราบเวลาอัปเดต');
+  expect(ui.container.querySelector('footer')).toHaveTextContent('ยังไม่ทราบเวลาอัปเดตของลิฟต์แต่ละคัน');
+  expect(ui.container.querySelector('footer')).not.toHaveTextContent('90 วินาที');
+  ui.unmount();
+});
+
+it('formats long ages and preserves alarm, service and invalid floor messages',async()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(wall);
+  const response={...sample,lifts:[{...row(174000),alarm_active:true},
+    {...row(3600000),lift:2,out_of_service:true},{...row(0),lift:3},
+    {...row(86400000),lift:5,floor:'9'}]};
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>response}));
+  const ui=render(<GatewayHud/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)});
+  const card=(id:number)=>screen.getByTestId('gw-lift-'+id);
+  expect(card(1)).toHaveTextContent('2 นาที 54 วินาทีก่อน');
+  expect(card(1)).toHaveTextContent('มีสัญญาณแจ้งเตือน');
+  expect(card(2)).toHaveTextContent('1 ชั่วโมงก่อน');
+  expect(card(2)).toHaveTextContent('งดให้บริการ');
+  expect(card(3)).toHaveTextContent('เมื่อสักครู่');
+  expect(card(5)).toHaveTextContent('1 วันก่อน');
+  fireEvent.click(card(5));
+  expect(ui.container.querySelector('.gw-quality')).toHaveTextContent('ป้ายชั้นไม่ตรงกับรหัส');
   ui.unmount();
 });
