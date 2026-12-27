@@ -126,6 +126,11 @@ body:has(.gw) { min-width:320px; background:radial-gradient(ellipse at 20% 0,#13
 .gw-reading {align-items:stretch;gap:8px}
 .gw-floor,.gw-action {display:flex;flex-direction:column;justify-content:space-between;gap:2px}
 .gw-floor {flex:1}
+.gw-location>span {display:inline-flex;align-items:center;vertical-align:middle;gap:.2em;white-space:nowrap}
+.gw-location .gw-icon {width:1.15em;height:1.15em;stroke-width:2.4}
+.gw-service {max-width:100%}
+.gw-service .gw-icon {flex:none}
+.gw-shaft[data-interval=true] .gw-floor .numeric {font-size:clamp(32px,2.55vw,46px);letter-spacing:.045em;white-space:nowrap}
 .gw-floor .numeric,.gw-action b {height:clamp(58px,6.1vh,74px);display:flex;align-items:center}
 .gw-floor .numeric {font-size:clamp(40px,3.3vw,48px);line-height:1.12;font-weight:650;letter-spacing:-.04em}
 .gw-action {align-items:flex-end}
@@ -206,6 +211,7 @@ body:has(.gw) { min-width:320px; background:radial-gradient(ellipse at 20% 0,#13
   .gw-counts>span {padding-block:5px;padding-inline:14px}
   .gw-detail {padding-block:8px}
   .gw-shaft {gap:5px;padding-block:9px}
+  .gw-shaft-body {min-height:70px}
   .gw-floor .numeric,.gw-action b {height:54px}
 }
 @media(max-width:1250px) {

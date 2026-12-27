@@ -58,6 +58,17 @@ function flag(value:unknown) {
 // W-05 only. Validate the supplied Viewer label against the service profile
 // in lift_decode.py (LIFT-02 review, 2026-12-13). Never fill a missing label.
 const serviceIntervals = new Map([[4,'2-3'],[11,'8-9']]);
+const passengerIntervals = new Map<number,string>([...serviceIntervals,[9,'6-8']]);
+function intervalAt(channel:Channel,code:number|null) {
+  return code===null ? undefined : (channel===5 ? serviceIntervals : passengerIntervals).get(code);
+}
+
+// An explicitly named Viewer interval, never interpolated from two snapshots.
+export function passageText(row:Observation) {
+  if(!row.passing || !row.label) return null;
+  const [lower,upper]=row.label.split(/[-–]/);
+  return 'อยู่ระหว่างชั้น '+lower+' กับ '+upper;
+}
 function matchesServiceLabel(code:number, floor:string) {
   const transit=serviceIntervals.get(code);
   if(transit) return floor.replace('–','-')===transit;
@@ -77,8 +88,11 @@ function position(channel:Channel, item:Record<string,unknown>) {
     const label=code!==null && matchesServiceLabel(code,floor) ? viewerText : null;
     return {code,label,viewerText:interval?label:viewerText,passing:interval && label!==null};
   }
-  const passing=code!==null && (interval || (item.floor===null && item.running===true && Array.isArray(item.problems) && !item.problems.length));
-  return {code,label:viewerText,viewerText,passing};
+  const expected=intervalAt(channel,code);
+  const matches=interval ? floor.replace('–','-')===expected : !expected;
+  const label=matches?viewerText:null;
+  const passing=!!expected && (label!==null || (item.floor===null && item.running===true && Array.isArray(item.problems) && !item.problems.length));
+  return {code,label,viewerText,passing};
 }
 
 export function parseSnapshot(data:unknown, received:number):Snapshot {
@@ -103,8 +117,8 @@ export function parseSnapshot(data:unknown, received:number):Snapshot {
         if(!record(stop)) continue;
         const at=time(stop.at);
         const {code,label}=position(channel,stop);
-        if(channel===5 && code!==null && serviceIntervals.has(code)) continue;
-        if(at && code!==null) stops.push({at,label:label??'รหัส '+code,by:stop.by===true});
+        if(intervalAt(channel,code)) continue;
+        if(at && at<=stamp && code!==null) stops.push({at,label:label??'รหัส '+code,by:stop.by===true});
       }
       stops.sort((a,b)=>b.at.localeCompare(a.at));
     }
@@ -185,7 +199,7 @@ export function describe(row:Observation|undefined,link:Link,elapsed:number,sinc
     sourceFreshness==='STALE'?'สถานะลิฟต์ไม่อัปเดต':
     row.hearing==null?'ไม่ทราบสัญญาณ':!row.hearing?'ขาดสัญญาณ':
     heard===null?'ไม่ทราบอายุ':heard>=90?'ขาดสัญญาณ':row.live!==true?'รอยืนยันตำแหน่ง':
-    row.issues>0?'ตรวจสอบข้อมูล':row.running==null?'ไม่ทราบสถานะ':row.code===null?'ไม่ทราบตำแหน่ง':null;
+    row.issues>0||(row.passing && row.running===false)?'ตรวจสอบข้อมูล':row.running==null?'ไม่ทราบสถานะ':row.code===null?'ไม่ทราบตำแหน่ง':null;
   // Even a recent frame only establishes the age of a report, never physical motion.
   const reported=reason||!row?null:!row.running?'จอด':row.direction==='up'?'ขึ้น':row.direction==='down'?'ลง':'วิ่ง';
   return {heard,reported,moving:false,sourceFreshness,stAge,stAt:st?.at??null,

@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {NumericDisplay} from '@lms-ng/ui-kit';
 import {FullscreenButton} from '../features/display/FullscreenButton';
-import {channels,describe,linkOf,observeClock,parseSnapshot,receive,snapshotAge,SnapshotError,type Channel,type Feed,type Link,type Observation} from './observations';
+import {channels,describe,linkOf,observeClock,parseSnapshot,passageText,receive,snapshotAge,SnapshotError,type Channel,type Feed,type Link,type Observation} from './observations';
 
 const format=(n:number)=>String(n).padStart(2,'0');
 // Display names are building signage. Viewer identity, decoding and selection stay on numeric channels.
@@ -91,17 +91,19 @@ function presentation(id:Channel,row:Observation|undefined,link:Link,age:number,
   const blocked=disabled||row?.outOfService===true;
   const alert=row?.alarm===true;
   const report=row?.label?state.reported:null;
+  const passage=report && row ? passageText(row) : null;
+  const arrow=report==='ขึ้น'?'up':report==='ลง'?'down':null;
   const stale=state.sourceFreshness==='STALE';
   const tone=blocked||alert||stale?'red':report==='ขึ้น'?'up':report==='ลง'?'down':report==='จอด'?'stopped':'unknown';
   const status=disabled?'ปิดใช้งาน':blocked?(alert?'งดให้บริการ · แจ้งเตือน':'งดให้บริการ'):
     alert?'มีสัญญาณแจ้งเตือน':link!=='connected'?'รอยืนยันตำแหน่ง':
     !row?'ไม่มีข้อมูล':stale?state.reason:!row.label?'ยังไม่ยืนยันชั้น':!report?state.reason:
-    state.aging?'สัญญาณล่าช้า':report==='วิ่ง'?'ไม่ทราบทิศทาง':row.passing?'อยู่ระหว่างชั้น':'รับข้อมูลอยู่';
+    state.aging?'สัญญาณล่าช้า':passage??(report==='วิ่ง'?'ไม่ทราบทิศทาง':'รับข้อมูลอยู่');
   const warn=tone==='unknown'||stale||state.aging||!row?.label;
   const receiving=link==='connected' && !blocked && !alert && !warn && report!==null;
   const stText=updateAge(state.stAge);
   const updateText=state.stAge===null?'ยังไม่ทราบเวลาอัปเดต':'อัปเดตล่าสุด '+stText;
-  return {...state,stText,updateText,reported:report,tone,disabled,blocked,alert,status,warn,receiving,
+  return {...state,stText,updateText,passage,arrow,reported:report,tone,disabled,blocked,alert,status,warn,receiving,
     direction:blocked?'งดบริการ':alert?'แจ้งเตือน':report==='จอด'?'หยุด':report==='วิ่ง'?'ไม่ทราบทิศ':report??'ไม่ทราบ'} as const;
 }
 type Presentation=ReturnType<typeof presentation>;
@@ -143,7 +145,7 @@ function Shaft({id,row,view,selected,select}:{
   const name=liftNames[id];
   const level=blocked?'—':row?.label??'—';
   return <button type="button" className={'gw-shaft'+(disabled?' gw-disabled':'')}
-    data-testid={'gw-lift-'+id} data-motion="unknown" data-tone={tone}
+    data-testid={'gw-lift-'+id} data-motion="unknown" data-tone={tone} data-interval={row?.passing||undefined}
     aria-label={name+' '+typeOfLift(id)+' '+(disabled?'ปิดใช้งาน':(row?.passing?'ช่วงชั้น ':'ชั้นล่าสุด ')+level+' รายงานล่าสุด '+direction+' '+status+' '+view.updateText)}
     aria-pressed={selected} aria-controls="gw-details" onClick={select}>
     <span className="gw-id"><strong>{name}</strong><span className="gw-index" aria-hidden="true">{format(id)}</span></span>
@@ -157,7 +159,7 @@ function Shaft({id,row,view,selected,select}:{
         <NumericDisplay>{level}</NumericDisplay></span>
       <span className="gw-action">
         <span>{blocked||alert?'สถานะ':'รายงานล่าสุด'}<span className="gw-sr"> · </span></span>
-        <b>{!blocked&&<Icon name={alert?'alarm':tone}/>}{direction}</b>
+        <b data-direction={view.arrow??undefined}>{!blocked&&<Icon name={alert?'alarm':tone}/>}{direction}</b>
       </span>
     </span>
     <span className="gw-meta">
@@ -177,20 +179,22 @@ function Details({id,row,view}:{id:Channel;row?:Observation;view:Presentation}) 
   const stale=view.sourceFreshness==='STALE';
   const lastKnown=stale || (view.sourceFreshness==='UNKNOWN' && view.receiving);
   const quality=view.alert||view.blocked?status:row?.viewerText&&!row.label?'ป้ายชั้นไม่ตรงกับรหัส':
-    !row?'ไม่มีรายการใน Gateway':lastKnown&&row.label?'ชั้นที่แสดงเป็นชั้นล่าสุดที่ทราบ':status;
+    !row?'ไม่มีรายการใน Gateway':lastKnown&&row.label?'ชั้นที่แสดงเป็นชั้นล่าสุดที่ทราบ':view.passage&&view.receiving?'รับข้อมูลอยู่':status;
   const missing=!row||row.history==='missing'?'ไม่ได้รับประวัติจอด':
     row.history==='invalid'?'ประวัติจอดไม่ถูกต้อง':'ไม่มีจุดจอดที่แสดงได้';
   return <section id="gw-details" className="gw-detail" aria-label={'รายละเอียด '+liftNames[id]} data-tone={view.tone}>
     <div className="gw-selected">
       <h2><Icon name="cabin"/>รายละเอียด {liftNames[id]}</h2>
       <div className="gw-side-kind"><Kind id={id}/></div>
-      <b>{disabled?'ปิดใช้งาน':!reported?status:((row?.label?(row.passing?'ช่วงชั้น ':'ชั้น ')+row.label:'ยังไม่ยืนยันชั้น')+' · '+direction)}</b>
+      <b className="gw-location">{disabled?'ปิดใช้งาน':!reported?status:<>
+        {view.passage??('ชั้น '+row?.label)} · <span data-direction={view.arrow??undefined}>{view.arrow&&<Icon name={view.arrow}/>}{direction}</span>
+      </>}</b>
       <span>{disabled?'ไม่นับรวมในยอดลิฟต์ที่ติดตาม':stale?'ยังยืนยันชั้นและทิศทางปัจจุบันไม่ได้':
         row?.asOf?'รายงานเมื่อ '+row.asOf.slice(11)+' น.':'ยังไม่มีเวลารายงาน'}</span>
     </div>
     {disabled?<div className="gw-disabled-detail"><Icon name="red"/>งดให้บริการ จึงไม่แสดงตำแหน่งและประวัติจอด</div>:<>
       <div className="gw-history">
-        <h2><Icon name="history"/>จุดจอดล่าสุด <small>ใหม่ไปเก่า</small></h2>
+        <h2><Icon name="history"/>จุดจอดล่าสุด <small>เวลาลิฟต์จอด</small></h2>
         {row?.stops.length?<ol>{row.stops.slice(0,5).map((stop,i)=>
           <li key={i} title={stop.at}><b>{stop.label}</b><time>{stop.by?'≤ ':''}{stop.at.slice(11)}</time></li>
         )}</ol>:<span>{missing}</span>}
