@@ -42,6 +42,41 @@ test('one worker records privately and services only validated historical reads'
   } finally { await reopened.close(); }
   assert.equal((await reopened.read(path))[0],502);
 });
+test('accepts an explicit notice receipt once locally and shares it across HUD clients',async t=>{
+  const settings=fixture(t);
+  const j=createJournal(settings);
+  try {
+    const alarm=JSON.parse(sample);
+    alarm.lifts[0].alarm_active=true;
+    assert(j.observe([200,JSON.stringify(alarm)],time,performance.now()));
+    const [status,body]=await j.notices('GET','/api/notices');
+    const list=JSON.parse(body);
+    assert.equal(status,200);
+    assert.equal(list.pending,1);
+    const ack='/api/notices/'+list.items[0].id+'/ack';
+    for(const args of [['GET',ack],['POST','/api/notices'],['PUT',ack],['POST',ack+'?all=1'],
+      ['POST','/api/notices/'+crypto.randomUUID()+'/ack'],['POST',ack.toUpperCase()],['GET',path]]){
+      assert.equal((await j.notices(...args))[0],502);
+    }
+    assert.equal((await j.read(ack))[0],502);
+    assert.equal(JSON.parse((await j.notices('GET','/api/notices'))[1]).pending,1);
+    const receipts=await Promise.all([j.notices('POST',ack),j.notices('POST',ack)]);
+    for(const [status,result] of receipts){
+      assert.equal(status,200);
+      assert.equal(JSON.parse(result).pending,0);
+      assert.equal(JSON.parse(result).accepted,list.items[0].id);
+    }
+    assert.deepEqual(receipts[0],receipts[1]);
+    assert.equal(JSON.parse((await j.read(path))[1]).alarms,1);
+  }finally{await j.close()}
+  const next=createJournal(settings);
+  try {
+    const again=JSON.parse((await next.notices('GET','/api/notices'))[1]);
+    assert.equal(again.pending,0);
+    assert.equal(again.recent.length,1);
+  }finally{await next.close()}
+});
+
 test('bounds the unacknowledged snapshot queue and fails closed if storage falls behind',async t=>{
   const j=createJournal(fixture(t));
   try {

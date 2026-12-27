@@ -38,7 +38,7 @@ export async function startDesktop({ base, port, makeLink, makeServer, publish, 
     heartbeat();
     return response;
   }
-  const server = makeServer({ key, port, poll, reports:journal?.read });
+  const server = makeServer({ key, port, poll, reports:journal?.read, notices:journal?.notices });
   async function warmup() {
     const { stopped, source } = feed.status();
     if (!stopped && (source !== 'verified' || (journal && performance.now() - lastRead > 3200))) {

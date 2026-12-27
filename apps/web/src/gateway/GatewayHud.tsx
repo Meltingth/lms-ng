@@ -1,5 +1,6 @@
 import {useEffect, useState, useRef} from 'react';
 import {liftNames,sessionReport} from './reports';
+import {useNoticeCenter} from './NoticeBell';
 import {ReportDialog} from './ReportDialog';
 import {NumericDisplay} from '@lms-ng/ui-kit';
 import {FullscreenButton} from '../features/display/FullscreenButton';
@@ -247,6 +248,7 @@ export function GatewayHud() {
   useEffect(()=>{
     if(history && snapshot && link==='connected') history.add(snapshot);
   },[history,snapshot,link]);
+  const notices=useNoticeCenter(link==='connected'?snapshot:null,tick);
   const count=activeChannels.filter(id=>snapshot?.rows.has(id)).length;
   const items=channels.map(id=>{
     const reading=snapshot?.rows.get(id);
@@ -263,6 +265,7 @@ export function GatewayHud() {
       </div>
       <div className="gw-origin"><span>อาคาร</span><b>T3</b></div>
       <div className="gw-tools">
+        {notices.button}
         <button type="button" className="gw-mode" ref={trigger} aria-haspopup="dialog" onClick={()=>setReportOpen(true)}>
           <Icon name="report"/>ออกรายงาน
         </button>
@@ -301,6 +304,7 @@ export function GatewayHud() {
         ?'หากไม่ได้รับสถานะใหม่ครบ 90 วินาที ระบบจะแจ้งเตือนที่การ์ดลิฟต์'
         :'ยังไม่ทราบเวลาอัปเดตของลิฟต์แต่ละคัน'}</span>}
       <span><Icon name="clock"/>ตรวจทุก 2 วินาที · เวลาไทย</span></footer>
-    {reportOpen && <ReportDialog history={history} close={()=>{setReportOpen(false);trigger.current?.focus()}}/>}
+    {notices.dialog}
+    {reportOpen && <ReportDialog notices={notices.button} history={history} close={()=>{setReportOpen(false);trigger.current?.focus()}}/>}
   </main>;
 }

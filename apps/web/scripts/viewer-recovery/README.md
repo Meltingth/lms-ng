@@ -25,6 +25,15 @@ The private host must protect the report route with the same authenticated sessi
 
 The journal accepts projected, verified Viewer responses. It stores event fields and minimal coverage metadata. Drop replayed or invalid snapshots and preserve the source high-water mark on disk. Writes and queries run on a separate worker. If the worker fails, history becomes unavailable while live polling continues. Fix the storage problem and restart only the local receiver to resume. Retention is applied on the next accepted snapshot on startup or at a day boundary.
 
+## HUD notifications
+
+Use the same journal and protected display session for all screens on one receiver. Pass `notices(method,path)` from the journal to the loopback host. Set `data-notices="shared"` on the document element only when that handler and its authenticated requester are both present. Direct previews without the handler show an in-memory queue limited to the current page.
+
+- Accept `GET /api/notices` and the empty-body `POST /api/notices/<uuid>/ack` only. Bind both the method and exact path to request and response authentication. Keep nonce, origin and replay checks. Each POST identifies a single locally generated episode. Acknowledging an existing receipt again preserves the first timestamp.
+- Read the oldest 30 pending episodes and six recent receipts. New observations update the condition. A return to normal, loss of evidence, a page reload or a restart never counts as a receipt. A missing value leaves the condition unknown. Unresolved episodes and pending receipts survive rotation. Remove acknowledged, inactive items after both their observation and receipt fall outside retention.
+- Use reported alerts, increases in active alert count, out-of-service state, a safety contact open for at least two seconds, signal age or validated status age of at least 90 seconds and explicit diagnostic problems. A previously observed car missing from otherwise advancing reports for 90 continuous seconds triggers a data warning. A 30-second interruption of all accepted reports triggers one receiver warning. These indications cannot establish an unreported equipment fault, its code or the hardware event time. Ordinary stops and excluded channels never trigger the bell.
+- A pending episode loops a short two-note chime every five seconds. A browser that requires user activation displays a sound action. Test audio permission on the dedicated display after restarting it. Inspect local mute state and speakers separately. A receipt never changes equipment, suppresses a later episode or writes to an upstream service.
+
 ## Tests
 
 Run from the repository root with the project's Node.js version.

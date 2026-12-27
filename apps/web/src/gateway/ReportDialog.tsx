@@ -58,7 +58,7 @@ function Overview({data}:{data:Results}){
   </div>;
 }
 
-export function ReportDialog({history,close}:{history:History;close:()=>void}) {
+export function ReportDialog({history,close,notices}:{history:History;close:()=>void;notices?:React.ReactNode}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const table=useRef<HTMLDivElement>(null);
   const download=useRef<AbortController|null>(null);
@@ -142,6 +142,7 @@ export function ReportDialog({history,close}:{history:History;close:()=>void}) {
         <div><h2 id="r-title">รายงานย้อนหลัง</h2>
           <div className="r-caption">อาคาร T3 · เวลาไทย · {history?'เฉพาะรอบที่เปิดหน้านี้':
             data?.days?'เก็บประวัติบน Dell '+data.days+' วัน':'ประวัติบน Dell'}</div></div>
+        {notices}
         <button type="button" className="r-save" onClick={save} disabled={disabled || !data?.total}>
           <Mark name="download"/>{exporting?'สร้างไฟล์ '+num(savedRows)+' / '+num(data?.total??0):'ดาวน์โหลด CSV'}</button>
         <button type="button" className="r-square" aria-label="ปิดรายงาน" onClick={()=>dialog.current?.close()}><Mark name="close"/></button>

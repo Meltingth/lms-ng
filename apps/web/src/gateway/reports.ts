@@ -69,7 +69,7 @@ export function csv(rows:EventRow[]) {
 // A missing reading ends our ability to follow an episode. Only an explicit
 // normal indication in a continuous stream can supply a recovery time.
 type Indications=Record<Exclude<Kind,'stop'>,boolean|null>;
-function indications(r:Observation):Indications {
+export function indications(r:Observation):Indications {
   const live=r.live===true;
   const quiet=r.hearing===false || (r.heardAge!==null && r.heardAge>=90);
   return {

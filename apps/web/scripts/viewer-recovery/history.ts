@@ -1,3 +1,4 @@
+import {openInbox} from './inbox';
 import {DatabaseSync} from 'node:sqlite';
 import {parseSnapshot,receive,linkOf,type Feed} from '../../src/gateway/observations';
 import {batchSize,changes,day,keyOf,pageSize,stamp,summary,validate,type EventRow,type Query,type Results} from '../../src/gateway/reports';
@@ -19,6 +20,7 @@ export function openArchive(file:string,days:number) {
       'lift INTEGER, date TEXT, first TEXT, last TEXT, alarm TEXT, PRIMARY KEY (date,lift));'+
     'CREATE TABLE IF NOT EXISTS cursor (id INTEGER PRIMARY KEY CHECK(id=1), ms INTEGER);'
   );
+  const bell=openInbox(db);
   let latest=Number(db.prepare('SELECT ms FROM cursor').get()?.ms??0);
   let feed:Feed={snapshot:null,failed:false};
   const cursor=db.prepare('INSERT OR REPLACE INTO cursor VALUES(1,?)');
@@ -30,6 +32,8 @@ export function openArchive(file:string,days:number) {
     'last=excluded.last,alarm=COALESCE(coverage.alarm,excluded.alarm)');
   function record(body:string,wall:number,mono:number):boolean {
     if(!Number.isFinite(wall) || !Number.isFinite(mono)) return false;
+    // A reply can win the event-loop race against the periodic watchdog.
+    bell.tick(wall,mono);
     let accepted:Feed;
     try {
       const snapshot=parseSnapshot(JSON.parse(body),mono);
@@ -43,6 +47,7 @@ export function openArchive(file:string,days:number) {
     db.exec('BEGIN IMMEDIATE');
     try {
       if(!feed.snapshot || day(latest)!==today) {
+        bell.prune(since);
         db.prepare('DELETE FROM events WHERE at<?').run(since);
         db.prepare('DELETE FROM coverage WHERE date<?').run(since);
       }
@@ -52,8 +57,10 @@ export function openArchive(file:string,days:number) {
         upsert.run(keyOf(e),e.lift,e.kind,e.at,e.floor,e.timing,e.first,e.last,e.end,e.state,s.stamp);
       }
       for(const [id,r] of s.rows) cover.run(id,today,s.stamp,s.stamp,r.alarmKnown?s.stamp:null);
+      const observed=bell.observe(s,mono,wall);
       cursor.run(s.sourceTime);
       db.exec('COMMIT');
+      observed();
       feed=accepted;
       latest=s.sourceTime;
       return true;
@@ -94,5 +101,5 @@ export function openArchive(file:string,days:number) {
     return {...totals,rows,days,through,alarmAvailable,truncated:false,
       first:range.first as string|null,last:range.last as string|null};
   }
-  return {record,read,close(){if(db.isOpen) db.close();}};
+  return {record,read,bell,close(){if(db.isOpen) db.close();}};
 }

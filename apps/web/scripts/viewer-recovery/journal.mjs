@@ -27,6 +27,14 @@ export function createJournal({entry,file,days}) {
     });
     worker.unref();
   } catch {stop()}
+  function query(request) {
+    const id=++seq;
+    return new Promise(resolve=>{
+      if(!submit({id,...request})){resolve(unavailable());return}
+      const limit=setTimeout(()=>{waiting.delete(id);resolve(unavailable())},8000);
+      waiting.set(id,value=>{clearTimeout(limit);resolve(value)});
+    });
+  }
   return {
     observe(response,wall=Date.now(),mono=performance.now()) {
       if(response?.[0]!==200 || typeof response[1]!=='string' || response[1].length>262144) return false;
@@ -38,12 +46,13 @@ export function createJournal({entry,file,days}) {
     read(path) {
       if(typeof path!=='string' || path.length>256 || !path.startsWith('/api/reports?') || disabled || waiting.size>=4)
         return Promise.resolve(unavailable());
-      const id=++seq;
-      return new Promise(resolve=>{
-        if(!submit({id,path})){resolve(unavailable());return}
-        const limit=setTimeout(()=>{waiting.delete(id);resolve(unavailable())},8000);
-        waiting.set(id,value=>{clearTimeout(limit);resolve(value)});
-      });
+      return query({path});
+    },
+    notices(method,path) {
+      if(!['GET','POST'].includes(method) || typeof path!=='string' || path.length>96 ||
+         !path.startsWith('/api/notices') || disabled || waiting.size>=6)
+        return Promise.resolve(unavailable());
+      return query({method,path});
     },
     async close() {
       stop();
