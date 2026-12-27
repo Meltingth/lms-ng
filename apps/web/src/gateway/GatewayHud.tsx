@@ -1,11 +1,11 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useRef} from 'react';
+import {liftNames,sessionReport} from './reports';
+import {ReportDialog} from './ReportDialog';
 import {NumericDisplay} from '@lms-ng/ui-kit';
 import {FullscreenButton} from '../features/display/FullscreenButton';
 import {channels,describe,linkOf,observeClock,parseSnapshot,passageText,receive,snapshotAge,SnapshotError,type Channel,type Feed,type Link,type Observation} from './observations';
 
 const format=(n:number)=>String(n).padStart(2,'0');
-// Display names are building signage. Viewer identity, decoding and selection stay on numeric channels.
-const liftNames:Record<Channel,string>={1:'T3-PL-01',2:'T3-PL-02',3:'T3-PL-03',4:'T3-PL-04',5:'T3-FL-01'};
 const typeOfLift=(id:Channel)=>id===5?'ลิฟต์บริการ':'ลิฟต์โดยสาร';
 const disabledChannel:Channel=4;
 const activeChannels=channels.filter(id=>id!==disabledChannel);
@@ -69,6 +69,7 @@ const shapes = {
   info:'M3 12a9 9 0 1 1 18 0 9 9 0 0 1-18 0M12 11v5m0-9v.1',
   history:'M3 4v5h5M3.6 9A9 9 0 1 1 4 16m8-9v5l3 2',
   cabin:'M5 21V6h14v15M12 6v15M3 21h18M10 2h4',
+  report:'M4 3h11l5 5v13H4zM14 3v6h6M8 13h8M8 17h5',
   clock:'M3 12a9 9 0 1 1 18 0 9 9 0 0 1-18 0M12 7v5l3 2',
 };
 function Icon({name}:{name:keyof typeof shapes}){
@@ -235,11 +236,17 @@ const frame=(
 export function GatewayHud() {
   const {feed,tick}=useGateway();
   const [selected,setSelected]=useState<Channel>(1);
+  const [history]=useState(()=>document.documentElement.dataset.reportStore==='local'?null:sessionReport());
+  const [reportOpen,setReportOpen]=useState(false);
+  const trigger=useRef<HTMLButtonElement>(null);
   const {snapshot}=feed;
   const wall=Date.now();
   const age=snapshot?snapshotAge(snapshot,tick,wall):0;
   const sinceReceipt=snapshot?Math.max(0,tick-snapshot.received):0;
   const link=linkOf(feed,tick,wall);
+  useEffect(()=>{
+    if(history && snapshot && link==='connected') history.add(snapshot);
+  },[history,snapshot,link]);
   const count=activeChannels.filter(id=>snapshot?.rows.has(id)).length;
   const items=channels.map(id=>{
     const reading=snapshot?.rows.get(id);
@@ -256,7 +263,9 @@ export function GatewayHud() {
       </div>
       <div className="gw-origin"><span>อาคาร</span><b>T3</b></div>
       <div className="gw-tools">
-        <span className="gw-mode">อ่านอย่างเดียว</span>
+        <button type="button" className="gw-mode" ref={trigger} aria-haspopup="dialog" onClick={()=>setReportOpen(true)}>
+          <Icon name="report"/>ออกรายงาน
+        </button>
         <FullscreenButton thai/>
         <div className="gw-clock"><NumericDisplay>{clock.format(wall)}</NumericDisplay><span>{date.format(wall)} · ICT</span></div>
       </div>
@@ -292,5 +301,6 @@ export function GatewayHud() {
         ?'หากไม่ได้รับสถานะใหม่ครบ 90 วินาที ระบบจะแจ้งเตือนที่การ์ดลิฟต์'
         :'ยังไม่ทราบเวลาอัปเดตของลิฟต์แต่ละคัน'}</span>}
       <span><Icon name="clock"/>ตรวจทุก 2 วินาที · เวลาไทย</span></footer>
+    {reportOpen && <ReportDialog history={history} close={()=>{setReportOpen(false);trigger.current?.focus()}}/>}
   </main>;
 }

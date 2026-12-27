@@ -120,6 +120,21 @@ test('admits explicit service and alarm fields without forwarding event bodies o
   });
 });
 
+test('projects only typed contact evidence, never diagnostics or disabled car telemetry',async()=>{
+  const contact={lift:1,safety_closed:false,safety_open_since:'2026-01-01 01:02:03',safety_since_at_least:true};
+  await withServers((req,res)=>{
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({now:'2026-01-01 01:02:05',lifts:[
+      {...contact,pins:'private'}, {...contact,lift:4},
+      {lift:2,safety_closed:1,safety_since_at_least:'private',safety_open_since:'private'}
+    ]}));
+  },async port=>{
+    const r=await call(port,'/api/now');
+    assert.equal(r.status,200);
+    assert.deepEqual(JSON.parse(r.body).lifts,[contact,{lift:4},{lift:2,safety_closed:null,safety_since_at_least:null,safety_open_since:null}]);
+  });
+});
+
 test('reads an already connected private stream without requiring a local HTTP listener', async () => {
   assert.equal(typeof viewerModule.readViewerStream, 'function');
   let sent = '';

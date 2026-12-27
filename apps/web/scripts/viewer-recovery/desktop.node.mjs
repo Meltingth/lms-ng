@@ -16,7 +16,20 @@ test('one display stays open through a refused channel and recovers in place', t
 test('one display recovers after five refusals and two cooldowns without republishing', t =>
   exerciseDisplay(t, [0, 15000, 60000, 180000, 480000], 780000));
 
-async function exerciseDisplay(t, refusals, resume) {
+test('a report read uses the private host journal, never a new live poll',async t=>{
+  let closed=0,recorded=0,reads=0;
+  const journal={
+    close(){closed++},
+    observe([code]){assert.equal(code,200);recorded++},
+    read(){reads++;return [200,'{}']},
+  };
+  await exerciseDisplay(t,[0],15000,journal);
+  assert.equal(recorded,2);
+  assert.equal(closed,1);
+  assert.equal(reads,1);
+});
+
+async function exerciseDisplay(t, refusals, resume, journal) {
   const root = mkdtempSync(join(tmpdir(), 'hud-test-'));
   mkdirSync(join(root, 'display'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -36,7 +49,8 @@ async function exerciseDisplay(t, refusals, resume) {
   server.close = () => { server.listening = false; };
   const stop = await startDesktop({
     base: pathToFileURL(root + '/'), port: 43884,
-    makeServer({ poll }) { clientPoll = poll; return server; },
+    journal,
+    makeServer({ poll, reports }) { clientPoll = poll; server.reports=reports; return server; },
     publish() { published++; },
     makeLink: () => makeLink(() => fakeClient(() => samples.shift()), () => ({})),
   });
@@ -57,6 +71,8 @@ async function exerciseDisplay(t, refusals, resume) {
     assert.equal(status().state, 'reading');
     assert.equal(status().source, 'verified');
     assert.equal(status().retries, 0);
+    if(journal) assert.deepEqual(await server.reports('/api/reports?test'),[200,'{}']);
+    else assert.equal(server.reports,undefined);
     assert.equal(published, 1);
     assert.equal(server.listening, true);
   } finally {

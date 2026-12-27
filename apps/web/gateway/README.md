@@ -43,6 +43,22 @@ Both instants use UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. The HUD checks calendar validi
 
 The display adds monotonic time since receipt to the Gateway age, flooring only the displayed seconds. It cannot measure initial transport or cache delay. A repeated ST keeps counting across reports even if request latency changes. Only a later ST can reset that timer. Board beacons, file times, floor changes and the workstation wall clock cannot establish an ST time. A stale ST suppresses the last motion label. Service and alarm warnings retain priority.
 
+## Thai history reports
+
+Open **ออกรายงาน** to search by inclusive ICT dates, car, floor and event type. Presets use Bangkok calendar days. The initial view includes all monitored cars for today. Results stay on the selected page while the HUD continues polling. CSV exports the complete filtered result in UTF-8, including time provenance and the first and last observations. A change in the result count during export cancels the download. Keep exported operating data in authorized storage.
+
+The standalone browser preview is limited to this page's observations (up to 2,000 rows). Only the authorized desktop receiver may opt in to a separate, local SQLite journal. Its retention is 30 or 90 ICT calendar days. A disabled recorder or a lost connection can leave gaps. No historical download is made from a controller. Only the last six stops supplied with each Viewer report can be backfilled. The first available readings can include earlier stops. Counts represent received events, never a guaranteed daily trip count.
+
+| Report entry | Time and meaning |
+| --- | --- |
+| Stop | The Viewer supplied a landing and local stop time. A true `by` flag means the stop had happened by that time. Travel intervals and unknown positions are excluded. The Viewer has no event ID. Reports for the same car and stop second are deduplicated. |
+| Alarm | An explicit flag or active count was observed. Counts above one do not identify separate faults. A missing source field gives no alarm coverage for that sample. |
+| Out of service | An explicit service indication was observed. Disabled channel 4 supplies no operating history. |
+| SAFETY contact | The input was open. If present, the reported contact timestamp is shown with its lower-bound qualifier. A contact by itself supplies no fault diagnosis. |
+| Signal, status age, data quality | These are observations about the feed. Missing hearing, validated ST age of at least 90 seconds, and reported data issues are separate from alarms. |
+
+The first observation of an abnormal condition is a detection time. A return to normal requires a new explicit normal indication. An absent flag, a receiver restart or a ten-second gap ends continuous observation with an unknown end time. No fault ID, door or fire status, acknowledgement or physical completion time can be inferred. During a history outage an unavailable message replaces the results. No fallback to the current six stops is presented as stored history.
+
 ## Local distribution
 
 The five cards use the TEST shell background, Thai text and a selectable detail panel. The arrows describe the last report only. Green indicates up, blue down, lilac stopped and amber an unknown state. Red highlights disabled service, an explicit alarm or expired ST data. The ST timer has a separate label and uses green for recent, red for stale and amber for unknown. No freshness state triggers an alarm.

@@ -17,6 +17,14 @@ A fresh connection needs three advancing, valid snapshots. Repeated cached times
 
 If the server refuses the forwarding channel after authentication, the host retires that connection and uses the same pinned profile for each new attempt. It waits 15, 45 and 120 seconds before the first three retries (`retry-forward`). After a fourth refusal, it waits at least five minutes between attempts (`forward-cooldown`). Browser polls cannot shorten this delay. Three verified snapshots reset the retry count. A handshake or authentication failure stops retries immediately, including during recovery.
 
+## Optional private observation journal
+
+Use Node 24 and bundle `worker.ts` as a server-side ESM entry with the project's esbuild toolchain. Pass its absolute entry path, a private database file and the authorized number of days (30 or 90) to `createJournal({entry,file,days})`. Pass the result as `journal` to `startDesktop`. Retain the database outside all published directories. Only the receiver account and authorized administrators should be able to access that directory, including SQLite side files. A verified feed continues to supply the journal when no browser is open. History reads make no upstream requests.
+
+The private host must protect the report route with the same authenticated session and replay checks as the live route. Bind the entire request path and canonical query to both request and response. Pass only this path to the injected `reports` callback. Set `data-report-store="local"` on the root HTML element only in that host. There is no public history endpoint. The plain preview remains session-only.
+
+The journal accepts projected, verified Viewer responses. It stores event fields and minimal coverage metadata. Drop replayed or invalid snapshots and preserve the source high-water mark on disk. Writes and queries run on a separate worker. If the worker fails, history becomes unavailable while live polling continues. Fix the storage problem and restart only the local receiver to resume. Retention is applied on the next accepted snapshot on startup or at a day boundary.
+
 ## Tests
 
 Run from the repository root with the project's Node.js version.

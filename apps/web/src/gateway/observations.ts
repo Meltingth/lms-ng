@@ -9,6 +9,8 @@ export type Observation = {
   channel:Channel; code:number|null; label:string|null; direction:'up'|'down'|null;
   running:boolean|null|undefined; hearing:boolean|null|undefined; live:boolean|null|undefined; heardAge:number|null;
   since:string|null; asOf:string|null; approximate:boolean|null|undefined; issues:number; stops:Stop[];
+  alarmKnown:boolean; serviceKnown:boolean; issuesKnown:boolean;
+  safetyClosed:boolean|null|undefined; safetyOpenSince:string|null; safetyBy:boolean;
   history:'missing'|'invalid'|'reported';
   viewerText:string|null; passing:boolean; alarm:boolean; outOfService:boolean;
 };
@@ -122,8 +124,16 @@ export function parseSnapshot(data:unknown, received:number):Snapshot {
       }
       stops.sort((a,b)=>b.at.localeCompare(a.at));
     }
+    const openSince=time(item.safety_open_since);
+    const alarmCount=item.activeAlarmCount;
     rows.set(channel,{
       channel,...position(channel,item),st:stSample(item,reference),
+      alarmKnown:typeof item.alarm_active==='boolean' ||
+        (typeof alarmCount==='number' && Number.isSafeInteger(alarmCount) && alarmCount>=0),
+      serviceKnown:typeof item.out_of_service==='boolean' || item.serviceStatus==='OUT_OF_SERVICE' || item.serviceStatus==='IN_SERVICE',
+      issuesKnown:Array.isArray(item.problems),
+      safetyClosed:flag(item.safety_closed),safetyOpenSince:openSince && openSince<=stamp ? openSince : null,
+      safetyBy:item.safety_since_at_least!==false,
       alarm:item.alarm_active===true || (typeof item.activeAlarmCount==='number' &&
         Number.isSafeInteger(item.activeAlarmCount) && item.activeAlarmCount>0),
       outOfService:item.out_of_service===true || item.serviceStatus==='OUT_OF_SERVICE',

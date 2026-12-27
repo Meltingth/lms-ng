@@ -78,6 +78,14 @@ function publicSnapshot(data) {
     // Keep only the identifier so that a disabled channel can trigger a warning.
     if (item?.lift === 4) return { lift: 4 };
     const row = project(item, liftFields);
+    // A contact is independent of a manufacturer alarm. Keep diagnostics private.
+    for (const name of ['safety_closed','safety_since_at_least']) {
+      if (Object.hasOwn(item,name)) row[name] = typeof item[name] === 'boolean' ? item[name] : null;
+    }
+    if (Object.hasOwn(item,'safety_open_since')) {
+      const when = item.safety_open_since;
+      row.safety_open_since = typeof when === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(when) ? when : null;
+    }
     if (Object.hasOwn(item, 'last_valid_st_at')) row.last_valid_st_at = stTimestamp(item.last_valid_st_at);
     if (Object.hasOwn(item, 'last_valid_st_age_s')) {
       const age = item.last_valid_st_age_s;
